@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from _common import parse_refs
+from _common import build_edges, parse_refs, resolve_instances
 
 from .shapes import (
     ArtifactInfo,
@@ -110,40 +110,6 @@ def requirement_list(specs: list) -> list[Requirement]:
     ]
 
 
-def build_edges(env: dict, resolved: dict) -> dict:
-    """`consumer -> [producers]`, from wiring references plus structural edges.
-
-    Three sources, matching the validator:
-      * every ${producer.capability} in a `wire:` block
-      * every parachain depends on the relaychain, though nothing wires to it
-      * explicit `after:` entries
-    """
-    instances = (env.get("spec") or {}).get("components") or {}
-    edges: dict[str, set[str]] = defaultdict(set)
-
-    relays = [
-        n for n, c in resolved.items()
-        if (c.get("spec") or {}).get("kind") == "relaychain"
-    ]
-    if relays:
-        for name, comp in resolved.items():
-            if (comp.get("spec") or {}).get("kind") == "parachain":
-                edges[name].add(relays[0])
-
-    for name, inst in instances.items():
-        if name not in resolved:
-            continue
-        for value in (inst.get("wire") or {}).values():
-            for ref in parse_refs(value):
-                if not ref.is_instance and not ref.is_artifact and ref.target in resolved:
-                    edges[name].add(ref.target)
-        for after in ((resolved[name].get("spec") or {}).get("after") or []):
-            if after in resolved:
-                edges[name].add(after)
-
-    return {k: sorted(v) for k, v in edges.items()}
-
-
 def build_nodes(env: dict, resolved: dict, recipes: dict) -> dict[str, Node]:
     """One entry per component instance in this environment."""
     instances = (env.get("spec") or {}).get("components") or {}
@@ -193,11 +159,7 @@ def build_nodes(env: dict, resolved: dict, recipes: dict) -> dict[str, Node]:
 def build_environment(env: dict, components: dict, recipes: dict) -> Environment:
     spec = env.get("spec") or {}
     instances = spec.get("components") or {}
-    resolved = {
-        n: components[i["component"]]
-        for n, i in instances.items()
-        if i.get("component") in components
-    }
+    resolved = resolve_instances(env, components)
     upgrade = spec.get("upgradePolicy") or {}
 
     return {

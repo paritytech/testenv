@@ -31,6 +31,7 @@ from _common import (
     ROOT,
     Problem,
     artifact_metadata_keys,
+    build_edges,
     capabilities_of,
     legal_fields,
     load_components,
@@ -87,23 +88,16 @@ def check_environment(
             )
         resolved[inst_name] = comp
 
-    edges: dict[str, set[str]] = defaultdict(set)
+    # The graph comes from _common.build_edges — one definition shared with the
+    # impact tool and the explorer, so they cannot disagree about what a dependency
+    # is.
+    edges = {k: set(v) for k, v in build_edges(env, resolved).items()}
 
-    # Structural edge: every parachain depends on the relaychain, even though
-    # nothing wires to it. Without it the graph would report that a relay bump
-    # does not affect the parachains. zombienet handles spawn ordering itself;
-    # this edge is only for the dependency graph.
     relays = [
         n for n, c in resolved.items() if (c.get("spec") or {}).get("kind") == "relaychain"
     ]
     if len(relays) > 1:
-        problems.append(
-            Problem(where, f"more than one relaychain component: {relays}")
-        )
-    if relays:
-        for inst_name, comp in resolved.items():
-            if (comp.get("spec") or {}).get("kind") == "parachain":
-                edges[inst_name].add(relays[0])
+        problems.append(Problem(where, f"more than one relaychain component: {relays}"))
 
     for inst_name, inst in instances.items():
         comp = resolved.get(inst_name)
@@ -175,8 +169,6 @@ def check_environment(
                     )
                     continue
 
-                edges[inst_name].add(ref.target)
-
                 caps = capabilities_of(target)
                 cap = caps.get(ref.capability)
                 if cap is None:
@@ -210,10 +202,6 @@ def check_environment(
                         )
                     )
 
-        # ordering-only edges
-        for after in (cspec.get("after") or []):
-            if after in resolved:
-                edges[inst_name].add(after)
 
         # (7) scalability is a correctness constraint for some components
         replicas = inst.get("replicas", 1)

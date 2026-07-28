@@ -131,6 +131,31 @@ class ModelTest(unittest.TestCase):
         }
         self.assertEqual(set(groups.values()), {"polkadot-omni-node"}, groups)
 
+    def test_one_graph_definition_shared_by_every_consumer(self):
+        """The validator, the impact tool and the explorer must agree on what a
+        dependency is. They derived it separately once, and a rule change had to be
+        found in three places."""
+        from _common import build_edges, resolve_instances
+
+        components = load_components()
+        for env_name, env in load_environments().items():
+            direct = build_edges(env, resolve_instances(env, components))
+            via_model = self.envs[env_name]["edges"]
+            self.assertEqual(direct, via_model, f"{env_name}: graphs disagree")
+
+    def test_structural_relay_edge_is_not_declared_anywhere(self):
+        """It is derived, not written down — so assert it is actually derived rather
+        than silently absent."""
+        for env in self.envs.values():
+            para_edges = {
+                name: env["edges"].get(name, [])
+                for name, node in env["nodes"].items()
+                if node["kind"] == "parachain"
+            }
+            self.assertTrue(para_edges, "no parachains to check")
+            for name, targets in para_edges.items():
+                self.assertIn("relay", targets, f"{name} has no edge to the relaychain")
+
     def test_deterministic(self):
         """No timestamps or set iteration leaking into the output, so a rebuild
         with unchanged definitions produces an identical page."""

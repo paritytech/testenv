@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 import yaml
@@ -213,3 +214,57 @@ def report(problems: list[Problem], subject: str) -> int:
         return 0
     print(f"{subject}: ok")
     return 0
+
+
+def resolve_instances(env: dict, components: dict) -> dict[str, dict]:
+    """Instance name -> its component definition, skipping unknown components.
+
+    Callers that need to report an unknown `component:` do that themselves; this
+    just gives the resolvable subset so graph building never has to guard.
+    """
+    instances = (env.get("spec") or {}).get("components") or {}
+    return {
+        name: components[inst["component"]]
+        for name, inst in instances.items()
+        if inst.get("component") in components
+    }
+
+
+def build_edges(env: dict, resolved: dict[str, dict]) -> dict[str, list[str]]:
+    """The dependency graph for one environment: `consumer -> [producers]`.
+
+    The single definition of what a dependency is, shared by the validator, the
+    impact tool and the explorer — three copies used to derive this separately, and
+    a rule change had to be found in all of them.
+
+    Two sources:
+
+      * data edges — every ${producer.capability} in a `wire:` block. The wiring is
+        the dependency, so there is no separate graph to keep in sync.
+      * the structural edge — every parachain depends on the relaychain. Nothing
+        wires them, but a relay bump plainly affects them, and without this edge
+        impact analysis reports that the most expensive change in the stack affects
+        nothing.
+    """
+    instances = (env.get("spec") or {}).get("components") or {}
+    edges: dict[str, set[str]] = defaultdict(set)
+
+    relays = [
+        name
+        for name, comp in resolved.items()
+        if (comp.get("spec") or {}).get("kind") == "relaychain"
+    ]
+    if relays:
+        for name, comp in resolved.items():
+            if (comp.get("spec") or {}).get("kind") == "parachain":
+                edges[name].add(relays[0])
+
+    for name, inst in instances.items():
+        if name not in resolved:
+            continue
+        for value in (inst.get("wire") or {}).values():
+            for ref in parse_refs(value):
+                if not ref.is_instance and not ref.is_artifact and ref.target in resolved:
+                    edges[name].add(ref.target)
+
+    return {name: sorted(targets) for name, targets in edges.items()}

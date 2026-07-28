@@ -21,38 +21,11 @@ import sys
 from collections import defaultdict
 
 from _common import (
-    capabilities_of,
+    build_edges,
     load_components,
     load_environments,
-    parse_refs,
+    resolve_instances,
 )
-
-
-def build_edges(env: dict, components: dict) -> tuple[dict[str, set[str]], dict[str, dict]]:
-    """consumer -> {producers}, plus the resolved instance->component map."""
-    instances = (env.get("spec") or {}).get("components") or {}
-    resolved = {
-        n: components[i["component"]]
-        for n, i in instances.items()
-        if i.get("component") in components
-    }
-    edges: dict[str, set[str]] = defaultdict(set)
-
-    relays = [n for n, c in resolved.items() if (c.get("spec") or {}).get("kind") == "relaychain"]
-    for name, comp in resolved.items():
-        if (comp.get("spec") or {}).get("kind") == "parachain" and relays:
-            edges[name].add(relays[0])
-
-    for name, inst in instances.items():
-        for value in (inst.get("wire") or {}).values():
-            for ref in parse_refs(value):
-                if not ref.is_instance and ref.target in resolved:
-                    edges[name].add(ref.target)
-        for after in ((resolved.get(name) or {}).get("spec") or {}).get("after") or []:
-            if after in resolved:
-                edges[name].add(after)
-
-    return edges, resolved
 
 
 def main() -> int:
@@ -68,7 +41,8 @@ def main() -> int:
         print(f"unknown environment '{env_name}' (have: {sorted(environments)})", file=sys.stderr)
         return 1
 
-    edges, resolved = build_edges(env, components)
+    resolved = resolve_instances(env, components)
+    edges = build_edges(env, resolved)
     if target not in resolved:
         print(
             f"'{target}' is not a component of '{env_name}' (have: {sorted(resolved)})",

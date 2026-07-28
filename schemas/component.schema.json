@@ -280,13 +280,6 @@
         "health": {
           "$ref": "#/$defs/health"
         },
-        "after": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/componentName"
-          },
-          "description": "Ordering-only edges, for constraints that are not data dependencies. Data edges are derived from `wire:` automatically."
-        },
         "artifactGroup": {
           "type": "string",
           "description": "Components sharing one build artifact are one release unit and cannot be versioned independently \u2014 e.g. identity-api, identity-chain-writer and username-indexer are nine binaries in a single image, selected by `command`. Bumping any one bumps all of them, so test-impact analysis must treat the whole group as changed. Validation rejects an environment that pins group members to different versions.",
