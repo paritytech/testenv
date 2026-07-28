@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: polkadot-validator
+  description: >-
+    Polkadot relay chain node running as a validator. The root of every
+    environment's dependency graph — bumping it impacts every other component.
+  owners: [paritytech/sdk-node]
+  repo: https://github.com/paritytech/polkadot-sdk
+spec:
+  kind: relaychain
+
+  artifact:
+    # Verified: parity/polkadot has 2041 tags including `stable2606` and `latest`.
+    image: docker.io/parity/polkadot
+    binary: polkadot
+    # polkadot refuses to start validators without its PVF workers next to the
+    # binary. Native spawns must fetch all three.
+    extraBinaries: [polkadot-execute-worker, polkadot-prepare-worker]
+    fetch:
+      githubRelease: paritytech/polkadot-sdk
+      asset: polkadot
+      # Image tag `stable2606` ↔ release tag `polkadot-stable2606`.
+      tagTemplate: polkadot-{ref}
+      verify:
+        sha256: true
+
+  relaychain:
+    defaultChain: paseo-local
+
+  provides:
+    - name: rpc
+      protocol: ws
+      port: 9944
+      description: JSON-RPC over WebSocket.
+    - name: p2p
+      protocol: p2p
+      port: 30333
+      # Light clients in a browser cannot use raw TCP p2p. Exposing this
+      # publicly requires WSS (TLS-terminated) or WebRTC — see design doc §7.
+      browserReachable: true
+    - name: prometheus
+      protocol: http
+      port: 9615
+      path: /metrics
+    - name: chainspec
+      protocol: artifact
+      fields: [genesisHash]
+      description: >-
+        Generated per instance. Light-client consumers (dotli/smoldot) need this
+        rather than an RPC URL, because a forked network has a fresh genesis hash
+        and fresh bootnodes.
+
+  config:
+    logLevel: "runtime=debug,xcm=trace"
+
+  # Relay runtimes upgrade on-chain via set_code; a node version change needs the
+  # process restarted, done one validator at a time so the chain stays live.
+  hotswappable: true
+  hotswapMethod: restart
+
+  health:
+    kind: substrate-rpc
+    endpoint: rpc
+    timeout: 300s
+    checks: [system_health, block_production, finality]

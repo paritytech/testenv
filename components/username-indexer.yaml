@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: username-indexer
+  description: >-
+    Finalized-chain projection of People Chain usernames, with public prefix
+    search. Independently deployable, with its own database.
+  owners: [paritytech/identity-backend]
+  repo: https://github.com/paritytech/identity-backend-rust
+spec:
+  kind: service
+
+  artifact:
+    image: ghcr.io/paritytech/identity-backend-rust
+    binary: username-indexer
+    command: username-indexer
+
+  artifactGroup: identity-backend
+
+  provides:
+    - name: http
+      protocol: http
+      port: 8080
+      browserReachable: true
+      description: Public prefix search.
+
+  requires:
+    - name: PEOPLE_RPC_URL
+      capability: rpc
+      inject: env
+    - name: DATABASE_URL
+      capability: postgres
+      inject: env
+      description: >-
+        Its own database, separate from identity-api's. Wiring both to one
+        Postgres instance would be a valid-looking but wrong environment.
+
+  config:
+    BIND_ADDR: "0.0.0.0:8080"
+    STORAGE_PAGE_SIZE: 1000
+    # Tightened from the 30s upstream default: test environments run short
+    # sessions, and a 30s lag makes end-to-end assertions flaky.
+    SYNC_INTERVAL_SECS: 5
+    RUST_LOG: info
+
+  # Stateless projection over its own Postgres; resumes from the last finalized
+  # block it recorded.
+  hotswappable: true
+  hotswapMethod: redeploy
+
+  health:
+    kind: http
+    endpoint: http
+    path: /readyz
+    timeout: 90s

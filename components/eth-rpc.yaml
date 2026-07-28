@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: eth-rpc
+  description: >-
+    Ethereum JSON-RPC proxy in front of a revive/PolkaVM parachain, so
+    Ethereum tooling (viem, hardhat, MetaMask) can talk to Asset Hub.
+  owners: [paritytech/sdk-node]
+  repo: https://github.com/paritytech/polkadot-sdk
+spec:
+  kind: service
+
+  # Kept separate from asset-hub-next rather than bundled into it. Bundling would
+  # make eth-rpc share asset-hub's version, so every eth-rpc bump would register
+  # as an Asset Hub bump and expand the impact set to everything downstream of the
+  # chain. Standing alone, nothing wires to eth-rpc, so impacted(eth-rpc) =
+  # {eth-rpc}. See design doc §5.4.
+  #
+  # Binary only; no pullable container image exists. The binary ships with the
+  # polkadot-sdk release (polkadot-stable2606 includes `eth-rpc` plus `.sha256`
+  # and `.asc`), which is how previewnet obtains it (scripts/fetch.sh).
+  #
+  # docker.io/parity/eth-rpc has a Docker Hub page but zero tags; the registry API
+  # returns NAME_UNKNOWN, so nothing has been pushed. This component is therefore
+  # spawnable natively but not on k8s until an image is published. Validation
+  # warns when a binary-only component appears in a k8s-enabled environment.
+  artifact:
+    binary: eth-rpc
+    fetch:
+      githubRelease: paritytech/polkadot-sdk
+      asset: eth-rpc
+      # Image tags are `stable2606`; release tags are `polkadot-stable2606`.
+      tagTemplate: polkadot-{ref}
+      verify:
+        sha256: true
+
+  provides:
+    - name: http
+      protocol: http
+      port: 8545
+      browserReachable: true
+      description: Ethereum JSON-RPC. Browser wallets connect here directly.
+
+  requires:
+    - name: --node-rpc-url
+      capability: rpc
+      inject: arg
+      description: >-
+        WebSocket RPC of the revive parachain to proxy. The requirement name is
+        the literal CLI flag, matching previewnet's wrapper:
+        `eth-rpc --node-rpc-url ws://127.0.0.1:$ASSET_HUB_PORT`. Bound to
+        asset-hub in every current environment, but abstract so it can front any
+        revive chain.
+
+  # Stateless proxy: replace the process and it reconnects.
+  hotswappable: true
+  hotswapMethod: redeploy
+
+  health:
+    kind: http
+    endpoint: http
+    timeout: 60s

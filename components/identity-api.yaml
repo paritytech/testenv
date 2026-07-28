@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: identity-api
+  description: >-
+    Device attestation handshake (challenge → attestation → JWT) and username
+    registration on People Chain. Sole issuer of JWTs for the whole
+    identity-backend fleet.
+  owners: [paritytech/identity-backend]
+  repo: https://github.com/paritytech/identity-backend-rust
+spec:
+  kind: service
+
+  # identity-backend is configured entirely through environment variables and
+  # validates them at startup (Config::from_env). No config files and no baked-in
+  # endpoints, so it needs no upstream changes to be pointed at an ephemeral
+  # instance. Compare dotli.yaml.
+  artifact:
+    image: ghcr.io/paritytech/identity-backend-rust
+    binary: identity-api
+    # The image ships nine binaries and selects one by command
+    # (Dockerfile: COPY /out/identity-api /out/identity-chain-writer … ;
+    #  CMD ["identity-api"]).
+    command: identity-api
+
+  # Consequence of the single-image build: identity-api, identity-chain-writer
+  # and username-indexer are one release unit. They cannot be versioned
+  # independently, and bumping any of them re-tests all of them.
+  artifactGroup: identity-backend
+
+  provides:
+    - name: http
+      protocol: http
+      port: 8080
+      browserReachable: true
+    - name: jwks
+      protocol: http
+      port: 8080
+      path: /.well-known/jwks.json
+      description: >-
+        Verify-only consumers (notify-relay, dim-tickets, invite-tickets) read
+        the signing key from here rather than sharing the secret.
+
+  requires:
+    - name: PEOPLE_RPC_URL
+      capability: rpc
+      inject: env
+      description: >-
+        A forked People Chain has a fresh RPC URL, so this has to be resolved
+        per instance rather than held as a constant. The upstream default is the
+        live Paseo Next v2 endpoint, which would write test data to a shared
+        network.
+    - name: DATABASE_URL
+      capability: postgres
+      inject: env
+
+  config:
+    BIND_ADDR: "0.0.0.0:8080"
+    # Testnet posture. The same image runs hard-gated in production; only these
+    # flags differ, so we are not testing a different code path.
+    AUTH_ENABLED: "false"
+    ENFORCE_AUTH: "false"
+    DOTNS_GATEWAY_ENABLED: "true"
+    # Dev key material. Deterministic on purpose: fixture-based tests can verify
+    # JWTs without scraping them out of a running instance.
+    JWT_ED25519_SECRET: "0x0101010101010101010101010101010101010101010101010101010101010101"
+    ATTESTER_PUBLIC_KEY: "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d"
+    RUST_LOG: info
+
+  # Stateless apart from Postgres: replace the process. Note artifactGroup means a
+  # bump moves its two siblings with it.
+  hotswappable: true
+  hotswapMethod: redeploy
+
+  health:
+    kind: http
+    endpoint: http
+    path: /readyz
+    timeout: 90s

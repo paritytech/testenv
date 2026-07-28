@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: identity-chain-writer
+  description: >-
+    Drains the username-reservation outbox onto People Chain. Signs extrinsics
+    from a single account.
+  owners: [paritytech/identity-backend]
+  repo: https://github.com/paritytech/identity-backend-rust
+spec:
+  kind: service
+
+  artifact:
+    image: ghcr.io/paritytech/identity-backend-rust
+    binary: identity-chain-writer
+    command: identity-chain-writer
+
+  artifactGroup: identity-backend
+
+  # replicas > 1 is a correctness bug, not a capacity decision: one signing key
+  # is one nonce lane, and two writers racing on it produce invalid extrinsics.
+  # Declared here so environment validation rejects it rather than leaving it to
+  # a code comment nobody reads.
+  scalable: false
+
+  # Marks this component as signing chain extrinsics. Validation rejects two
+  # signing components sharing an account within one environment — the upstream
+  # .env.example defaults dim-tickets-writer to //Alice and invite-tickets-pool
+  # to //Bob for exactly this reason.
+  signingAccount: true
+
+  provides: []
+
+  requires:
+    - name: PEOPLE_RPC_URL
+      capability: rpc
+      inject: env
+    - name: DATABASE_URL
+      capability: postgres
+      inject: env
+      description: Must be the same database as identity-api — this drains its outbox.
+
+  config:
+    CHAIN_WRITER_SIGNER_SURI: "//Alice"
+    WRITER_POLL_SECS: 6
+    WRITER_BATCH_SIZE: 10
+    WRITER_FINALIZE_SECS: 120
+    RUST_LOG: info
+
+  # No HTTP surface, so liveness is "the process is still running". Real
+  # progress is asserted by the identity-e2e test, which watches a username
+  # actually land on chain.
+  # Replaceable, but only ever one at a time — it owns a nonce lane (scalable:
+  # false), so the old process must be gone before the new one signs.
+  hotswappable: true
+  hotswapMethod: redeploy
+
+  health:
+    kind: none

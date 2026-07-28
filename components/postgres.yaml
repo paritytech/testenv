@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: postgres
+  description: >-
+    PostgreSQL. Instantiated once per owning service — identity-backend gives
+    every service its own database by design, so an environment declares
+    `identity-db`, `indexer-db` and so on, all from this one definition.
+  owners: [paritytech/identity-backend]
+  repo: https://github.com/postgres/postgres
+spec:
+  kind: service
+
+  artifact:
+    image: docker.io/library/postgres
+
+  provides:
+    - name: postgres
+      protocol: postgres
+      port: 5432
+      description: >-
+        Rendered as a full connection URL, so a consumer's DATABASE_URL can be
+        wired as ${identity-db.postgres.url} with no string assembly.
+
+  config:
+    POSTGRES_USER: testenv
+    POSTGRES_PASSWORD: testenv
+    POSTGRES_DB: testenv
+
+  # Stateful. A version change means a data migration, not a swap; respawn.
+  hotswappable: false
+  hotswapMethod: none
+
+  health:
+    kind: postgres
+    endpoint: postgres
+    timeout: 60s

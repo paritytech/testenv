@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: kubo-ipfs
+  description: >-
+    Kubo IPFS node. Provides the HTTP gateway that apps fetch content through,
+    and swarms with the Bulletin chain's embedded IPFS server.
+  owners: [paritytech/w3s]
+  repo: https://github.com/ipfs/kubo
+spec:
+  kind: service
+
+  # Like eth-rpc, kept separate rather than bundled into bulletin. The Kubo
+  # version moves independently of the chain, and a Kubo bump can change gateway
+  # behaviour with no chain change.
+  artifact:
+    image: docker.io/ipfs/kubo
+    binary: ipfs
+    fetch:
+      githubRelease: ipfs/kubo
+
+  provides:
+    - name: gateway
+      protocol: http
+      port: 8080
+      path: /ipfs/
+      browserReachable: true
+      description: Content gateway. dotli and the web3-storage tests read through this.
+    - name: api
+      protocol: http
+      port: 5001
+      description: Kubo admin API. Used by pinning jobs; never exposed publicly.
+    - name: swarm
+      protocol: p2p
+      port: 4001
+
+  requires:
+    - name: SWARM_PEER
+      capability: ipfs
+      inject: arg
+      optional: true
+      description: >-
+        Bulletin's embedded IPFS server to swarm-connect to, so content stored
+        on-chain is retrievable through this gateway.
+
+  # Restartable, but it holds the pinned-content datastore and the swarm link to
+  # bulletin, so a restart drops peers and re-warms the gateway.
+  hotswappable: false
+  hotswapMethod: restart
+
+  health:
+    kind: http
+    endpoint: api
+    path: /api/v0/version
+    timeout: 60s

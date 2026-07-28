@@ -1,0 +1,91 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: dotli
+  description: >-
+    Trustless in-browser Polkadot web browser. Resolves .dot names to content
+    client-side using an embedded smoldot light client.
+  owners: [paritytech/dotli]
+  repo: https://github.com/paritytech/dotli-community
+spec:
+  kind: app
+
+  # Not a container. dotli has no Dockerfile: it is a bun/vite build producing
+  # static assets, deployed by rsync behind nginx (Makefile + nginx/).
+  #
+  # Relevant to the choice between runtime config and per-instance rebuilds: the
+  # bundle is built once and the same assets serve every instance, with only the
+  # fetched config document differing.
+  artifact:
+    bundle:
+      build: bun run build
+      output: apps/host/dist
+      server: env-manager
+
+  provides:
+    - name: http
+      protocol: https
+      port: 80
+      browserReachable: true
+      description: The host shell. This is what a person opens.
+    - name: app-config
+      protocol: artifact
+      description: >-
+        The per-instance ServicesConfig document env-manager generates and
+        serves. See the requires block below for why this exists.
+
+  # ---------------------------------------------------------------------------
+  # Blocked on an upstream change — see design doc §8.1
+  #
+  # dotli cannot currently point at an ephemeral network at all:
+  #
+  #   * packages/config/src/network.ts holds NETWORK_NAME_TO_SERVICES_CONFIG as
+  #     a compile-time Record over a closed enum (paseo-next-v1 | paseo-next-v2
+  #     | previewnet), with genesis hashes and RPC URLs in source.
+  #   * VITE_NETWORKS is build-time and only selects a subset of those; it
+  #     cannot introduce a new one.
+  #   * The ?network= URL param and localStorage only pick among built-ins.
+  #
+  # And because dotli embeds smoldot, an RPC URL is not enough: a light client
+  # needs a chainspec with genesis + bootnodes. Today those are 12 committed
+  # *.smol.json files refreshed every 6h by cron. A forked network has neither a
+  # known genesis hash nor known bootnodes.
+  #
+  # Required change: a NetworkName.EXTERNAL variant whose ServicesConfig is
+  # fetched at boot from a URL. The document below mirrors the existing
+  # ServicesConfig shape exactly, so this is a loader plus a variant, not a
+  # refactor.
+  #
+  # Second requirement, on infrastructure rather than code: the bootnodes in
+  # those chainspecs must be reachable FROM A BROWSER, i.e. WSS or WebRTC.
+  # previewnet already solves this with dedicated P2P-WSS ports (p2p + 1000)
+  # behind nginx TLS; per-instance on k8s it needs ingress + wildcard TLS.
+  # ---------------------------------------------------------------------------
+  requires:
+    - name: networkConfig
+      # `structured` rather than a single capability: this one binding is a whole
+      # document that mixes references to every chain in the environment with
+      # literals (DotNS storage slots). Each leaf reference is still validated
+      # individually against the target component's `provides`.
+      structured: true
+      inject: config
+      description: >-
+        ServicesConfig document: per-chain genesis hash, rpcs and chainSpec URL,
+        plus IPFS gateways and DotNS contract addresses. env-manager materialises
+        it per instance and serves it at the `app-config` capability above.
+
+  config:
+    VITE_NETWORKS: external
+    VITE_APP_DEBUG: "true"
+    VITE_METRICS: "false"
+
+  # Static bundle: replace the served assets. Clients pick it up on reload.
+  hotswappable: true
+  hotswapMethod: redeploy
+
+  health:
+    kind: http
+    endpoint: http
+    path: /
+    timeout: 60s

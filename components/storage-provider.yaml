@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: storage-provider
+  description: >-
+    Web3 Storage provider node. Accepts storage deals from the web3-storage
+    chain and serves the stored content.
+  owners: [paritytech/w3s]
+  repo: https://github.com/paritytech/web3-storage
+spec:
+  kind: service
+
+  # Binary only — previewnet runs it via scripts/storage-provider-node.sh. No
+  # published image, so k8s deployment is blocked until one exists.
+  artifact:
+    binary: storage-provider-node
+    fetch:
+      githubRelease: paritytech/web3-storage
+
+  provides:
+    - name: http
+      protocol: http
+      port: 3333
+      browserReachable: true
+
+  requires:
+    - name: CHAIN_RPC
+      capability: rpc
+      inject: env
+      description: web3-storage chain RPC to watch for deals.
+    - name: IPFS_API
+      capability: api
+      inject: env
+      optional: true
+      description: Kubo API used to pin retrieved content.
+
+  config:
+    # "disk" persists across a pause/resume; "inmemory" is ephemeral. Upstream
+    # defaults to disk and flips to inmemory via a regenerated ports.local.env
+    # because zombie-cli cannot forward env vars into custom_processes. Modelled
+    # as a service, this is just config.
+    STORAGE_MODE: disk
+
+  # Holds provider state on disk under STORAGE_MODE=disk, so a restart is not
+  # transparent to in-flight deals.
+  hotswappable: false
+  hotswapMethod: restart
+
+  health:
+    kind: http
+    endpoint: http
+    timeout: 90s

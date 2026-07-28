@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: force-open-hrmp
+  description: >-
+    Sudo-forces the HRMP channels declared by the environment open, so XCM
+    between system chains works without waiting for the normal open/accept
+    handshake.
+  owners: [paritytech/sdk-node]
+  repo: https://github.com/paritytech/polkadot-sdk
+spec:
+  kind: job
+
+  # One of the ten bootstrap scripts previewnet currently runs as zombienet
+  # `custom_processes`. Two problems with that today, both fixed by modelling it
+  # as a job (design doc §10.1, §10.2):
+  #
+  #   1. A failed custom_process is only warn!-logged, so the network reports
+  #      success with no XCM channels — every XCM test then fails confusingly.
+  #   2. The script reads config/ports.env for hardcoded ports, which breaks the
+  #      moment ports are allocated dynamically. It must take endpoints as input.
+  # Script only today — previewnet's scripts/force-open-hrmp.sh wrapping
+  # force-open-hrmp.js. No image; needs one (or a shared chain-tools image) for
+  # k8s.
+  artifact:
+    binary: force-open-hrmp
+
+  requires:
+    - name: RELAY_RPC
+      capability: rpc
+      inject: env
+      description: Relay chain RPC — channels are opened by sudo on the relay.
+
+  config:
+    SUDO_SURI: "//Alice"
+
+  # A job. It runs once during artifact production and has no running form.
+  hotswappable: false
+  hotswapMethod: none
+
+  health:
+    kind: exit-zero
+    timeout: 300s

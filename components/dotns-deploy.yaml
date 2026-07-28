@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: dotns-deploy
+  description: >-
+    Deploys the DotNS registry and content-resolver contracts to Asset Hub and
+    publishes their addresses for downstream consumers.
+  owners: [paritytech/dotns]
+  repo: https://github.com/paritytech/dotns
+spec:
+  kind: job
+
+  # Binary/script only. previewnet builds the DotNS genesis with
+  # .github/scripts/build-dotns-genesis.sh + extract-dotns-genesis.mjs; there is
+  # no published image. Needs one for k8s.
+  artifact:
+    binary: dotns-deploy
+    fetch:
+      githubRelease: paritytech/dotns
+
+  # Contract addresses are DEPLOY OUTPUTS, not config inputs. In previewnet they
+  # are extracted at genesis (.github/scripts/build-dotns-genesis.sh +
+  # extract-dotns-genesis.mjs) and then hardcoded into every consumer.
+  #
+  # The `value` protocol exists for this: a string produced at runtime and
+  # published into the instance's endpoint registry, so dotli can consume
+  # ${dotns-deploy.registry-address} instead of shipping a constant that is
+  # wrong for every environment but the one it was captured from.
+  provides:
+    - name: registry-address
+      protocol: value
+      description: DotNS registry contract address (H160).
+    - name: resolver-address
+      protocol: value
+      description: DotNS content-resolver contract address (H160).
+
+  requires:
+    - name: ASSET_HUB_RPC
+      capability: rpc
+      inject: env
+      description: The revive chain to deploy onto.
+
+  config:
+    DEPLOYER_SURI: "//Alice"
+
+  # A job. It runs once during artifact production and has no running form.
+  hotswappable: false
+  hotswapMethod: none
+
+  # A job must exit zero. Unlike a service, "still running" is a failure.
+  health:
+    kind: exit-zero
+    timeout: 300s
