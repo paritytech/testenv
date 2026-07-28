@@ -1,0 +1,568 @@
+/*
+ * testenv explorer.
+ *
+ * Palette notes: neutrals carry a slight violet bias so they read as chosen
+ * rather than defaulted. The accent (Polkadot pink) is spent in exactly one
+ * place — the impact set — because that is the page's single argument. Component
+ * kinds get muted hues used only as small chips, so they never compete with it.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --ground: #faf9fb;
+  --surface: #ffffff;
+  --surface-2: #f3f1f5;
+  --line: #e4e0e9;
+  --line-strong: #cdc7d6;
+  --ink: #14111a;
+  --ink-2: #4a4458;
+  --ink-3: #7a7389;
+
+  --accent: #e6007a;
+  --accent-soft: #ffe8f4;
+  --accent-ink: #a30057;
+
+  --relaychain: #6b4fbb;
+  --parachain: #0f8a7e;
+  --service: #2d6ca8;
+  --app: #b5761f;
+  --job: #a8446b;
+  --warn: #8a5a00;
+  --warn-bg: #fff6e0;
+
+  --mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono",
+    monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+/*
+ * Dark tokens are defined three times on purpose: the media query carries the OS
+ * preference, and the two attribute selectors let the viewer's own toggle win in
+ * both directions. Components are styled through the tokens only, never inside
+ * the media query, so all three stay in sync.
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #14111a;
+    --surface: #1c1823;
+    --surface-2: #241f2e;
+    --line: #2f2939;
+    --line-strong: #443c52;
+    --ink: #f3f0f7;
+    --ink-2: #b5aec4;
+    --ink-3: #847c95;
+    --accent: #ff4da6;
+    --accent-soft: #3a0a24;
+    --accent-ink: #ff86c2;
+    --relaychain: #a68eff;
+    --parachain: #3fc9b8;
+    --service: #6aa9e0;
+    --app: #e0a44a;
+    --job: #e07aa5;
+    --warn: #e8be6a;
+    --warn-bg: #332a14;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ground: #14111a;
+  --surface: #1c1823;
+  --surface-2: #241f2e;
+  --line: #2f2939;
+  --line-strong: #443c52;
+  --ink: #f3f0f7;
+  --ink-2: #b5aec4;
+  --ink-3: #847c95;
+  --accent: #ff4da6;
+  --accent-soft: #3a0a24;
+  --accent-ink: #ff86c2;
+  --relaychain: #a68eff;
+  --parachain: #3fc9b8;
+  --service: #6aa9e0;
+  --app: #e0a44a;
+  --job: #e07aa5;
+  --warn: #e8be6a;
+  --warn-bg: #332a14;
+}
+
+:root[data-theme="light"] {
+  --ground: #faf9fb;
+  --surface: #ffffff;
+  --surface-2: #f3f1f5;
+  --line: #e4e0e9;
+  --line-strong: #cdc7d6;
+  --ink: #14111a;
+  --ink-2: #4a4458;
+  --ink-3: #7a7389;
+  --accent: #e6007a;
+  --accent-soft: #ffe8f4;
+  --accent-ink: #a30057;
+  --relaychain: #6b4fbb;
+  --parachain: #0f8a7e;
+  --service: #2d6ca8;
+  --app: #b5761f;
+  --job: #a8446b;
+  --warn: #8a5a00;
+  --warn-bg: #fff6e0;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 32px 20px 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* Identifiers are code, so they are set in mono wherever they appear. */
+code,
+.mono,
+.ver,
+.n-name,
+.n-ver {
+  font-family: var(--mono);
+}
+
+/* ---------------------------------------------------------------- header --- */
+
+header.top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 20px;
+}
+
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+h1 {
+  font-family: var(--mono);
+  font-size: clamp(21px, 3.2vw, 30px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.lede {
+  margin: 0;
+  color: var(--ink-2);
+  max-width: 66ch;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.count {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+h2 {
+  font-size: 12px;
+  font-family: var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ tabs --- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.tab {
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: 4px;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.tab:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--ground);
+  border-color: var(--ink);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------- environment meta - */
+
+.envmeta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.cell {
+  background: var(--surface);
+  padding: 10px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cell .k {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.cell .v {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+}
+
+.pill.bite {
+  color: var(--parachain);
+}
+
+.pill.build {
+  color: var(--app);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* ----------------------------------------------------------------- graph --- */
+
+.graphwrap {
+  overflow-x: auto;
+  padding: 4px;
+}
+
+svg.graph {
+  display: block;
+  min-width: 640px;
+  width: 100%;
+  height: auto;
+}
+
+svg.graph text {
+  font-family: var(--mono);
+  fill: var(--ink);
+}
+
+.n-name {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.n-ver {
+  font-size: 10px;
+  fill: var(--ink-3);
+}
+
+.n-meta {
+  fill: var(--ink-3);
+  font-size: 9.5px;
+}
+
+.box {
+  fill: var(--surface-2);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.25;
+  opacity: 0.65;
+}
+
+.node {
+  cursor: pointer;
+}
+
+.node .stripe {
+  fill: var(--ink-3);
+}
+
+.node[data-kind="relaychain"] .stripe {
+  fill: var(--relaychain);
+}
+
+.node[data-kind="parachain"] .stripe {
+  fill: var(--parachain);
+}
+
+.node[data-kind="service"] .stripe {
+  fill: var(--service);
+}
+
+.node[data-kind="app"] .stripe {
+  fill: var(--app);
+}
+
+.node[data-kind="job"] .stripe {
+  fill: var(--job);
+}
+
+.node:focus-visible .box {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+/*
+ * Impact highlighting. The accent is reserved for this, because "what does a
+ * bump force me to re-test" is the question the page exists to answer.
+ */
+svg.graph.probing .node {
+  opacity: 0.26;
+}
+
+svg.graph.probing .edge {
+  opacity: 0.12;
+}
+
+svg.graph.probing .node.impacted {
+  opacity: 1;
+}
+
+svg.graph.probing .node.impacted .box {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  fill: var(--accent-soft);
+}
+
+svg.graph.probing .node.seed .box {
+  stroke-width: 2.5;
+}
+
+svg.graph.probing .edge.impacted {
+  opacity: 0.85;
+  stroke: var(--accent);
+}
+
+.node,
+.edge {
+  transition: opacity 0.12s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node,
+  .edge {
+    transition: none;
+  }
+}
+
+.hint {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  padding: 9px 13px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hint b {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+/* ---------------------------------------------------------------- tables --- */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.tablewrap {
+  overflow-x: auto;
+}
+
+th {
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 600;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr.impacted {
+  background: var(--accent-soft);
+}
+
+td.num {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--mono);
+}
+
+.ver {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.kind {
+  font-family: var(--mono);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--ink-3);
+}
+
+.warnflag {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--warn);
+  background: var(--warn-bg);
+  padding: 1px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cap {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.cap.browser {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+a {
+  color: var(--accent-ink);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+a:hover {
+  border-bottom-color: currentColor;
+}
+
+footer {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  font-size: 12px;
+  color: var(--ink-3);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}

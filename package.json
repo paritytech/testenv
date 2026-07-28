@@ -1,0 +1,24 @@
+{
+  "name": "testenv-explorer",
+  "private": true,
+  "type": "module",
+  "description": "Web assets for the testenv definition explorer. The definitions themselves are YAML; this only builds the GitHub Pages view of them.",
+  "scripts": {
+    "build": "vite build",
+    "test": "bun test web/",
+    "typecheck": "vue-tsc --noEmit",
+    "fmt": "prettier --write 'web/**/*.{html,css,ts,vue}' '*.json' '*.ts'",
+    "fmt:check": "prettier --check 'web/**/*.{html,css,ts,vue}' '*.json' '*.ts'"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.19",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "happy-dom": "^20.11.1",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3",
+    "vite": "^8.1.5",
+    "vite-plugin-singlefile": "^2.3.3",
+    "vue": "^3.5.40",
+    "vue-tsc": "^3.3.8"
+  }
+}

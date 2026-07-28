@@ -1,0 +1,12 @@
+{
+  "printWidth": 88,
+  "singleQuote": false,
+  "overrides": [
+    {
+      "files": ["web/index.html", "web/*.vue", "web/components/*.vue"],
+      "options": {
+        "htmlWhitespaceSensitivity": "ignore"
+      }
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>testenv — component &amp; environment explorer</title>
+
+    <!--
+      A normal vite entry, which is what makes `just dev` work: the stylesheet and
+      the app are real references, resolved by vite. For the published page,
+      vite-plugin-singlefile inlines them so the output is one self-contained file
+      with no external requests.
+
+      The data document is injected here at build time by the plugin in
+      vite.config.ts, from web/model.json (written by scripts/gen-data.py).
+    -->
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+
+  <body>
+    <div id="app"></div>
+
+    <noscript>
+      <div class="wrap">
+        <p class="lede">
+          This page renders the dependency graph and tables in the browser, so it needs
+          JavaScript. The underlying definitions are plain YAML in
+          <code>components/</code>
+          ,
+          <code>environments/</code>
+          and
+          <code>recipes/</code>
+          , and
+          <code>just impact</code>
+          answers the same question on the command line.
+        </p>
+      </div>
+    </noscript>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
