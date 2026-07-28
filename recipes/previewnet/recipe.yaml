@@ -1,0 +1,133 @@
+# yaml-language-server: $schema=../../schemas/recipe.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: ArtifactRecipe
+metadata:
+  name: previewnet
+  description: >-
+    Builds the Product Preview Network from genesis. This recipe exists because
+    previewnet cannot be forked: it carries chains that are not live anywhere
+    (web3-storage, para 1600), and zombie-bite's relay chain is a closed enum
+    that has no entry for previewnet's paseo-local relay.
+  owners: [paritytech/testenv]
+
+# Everything in this file runs once, offline, during artifact production — not at
+# spawn time. The output is a content-addressed artifact that spawning restores,
+# the same way it restores a bite artifact, so env-manager has one spawn path.
+#
+# A bite artifact needs none of this: no node lists, no genesis overrides, no HRMP
+# forcing, no contract deployment. It inherits all of it from live state.
+#
+# Because the artifact is content-addressed, previewnet's state no longer depends
+# on what the bootstrap scripts did on a given night: a bug report can cite an
+# artifact key and the same state can be respawned.
+spec:
+  relaychain:
+    component: polkadot-validator
+    version: {ref: stable2606}
+    chain: paseo-local
+    genesisOverrides:
+      # Elastic scaling: 2 extra cores so Asset Hub can do 2-second blocks.
+      configuration.config.scheduler_params:
+        num_cores: 2
+        max_validators_per_core: 1
+    argsAppend:
+      - --network-backend=libp2p
+      - --unsafe-rpc-external
+      - --rpc-max-response-size=50
+    nodes:
+      - {name: alice, validator: true, balance: 1000000000000000}
+      - {name: bob, validator: true, balance: 1000000000000000}
+      - {name: charlie, validator: true, balance: 1000000000000000}
+      - {name: dave, validator: true, balance: 1000000000000000}
+      - {name: eve, validator: true, balance: 1000000000000000}
+      - {name: ferdie, validator: true, balance: 1000000000000000}
+
+  parachains:
+    - component: asset-hub-next
+      version: {ref: stable2606}
+      paraId: 1500
+      chain: asset-hub-local
+      cumulusBased: true
+      argsAppend:
+        - --force-authoring
+        - --authoring=slot-based
+        - --unsafe-rpc-external
+        - --experimental-webrtc
+      collators:
+        - {name: asset-hub-collator1}
+
+    - component: people-next
+      version: {ref: stable2606}
+      paraId: 1502
+      chain: individuality-local
+      cumulusBased: true
+      argsAppend:
+        - --force-authoring
+        - --authoring=slot-based
+        - --enable-statement-store
+        - --unsafe-rpc-external
+      collators:
+        - {name: people-collator1}
+
+    - component: bulletin
+      version: {ref: master}
+      paraId: 1501
+      chain: bulletin-local
+      cumulusBased: true
+      argsAppend:
+        - --force-authoring
+        - --authoring=slot-based
+        - --ipfs-server
+        - --enable-hop
+        - --hop-retention-secs=3600
+        - --experimental-webrtc
+      collators:
+        - {name: bulletin-collator1}
+
+    # The chain that makes previewnet unforkable: web3-storage is not deployed on
+    # any live network, so there is no state to bite. Testing it before it goes
+    # live is only possible from genesis.
+    - component: web3-storage
+      version: {ref: master}
+      paraId: 1600
+      chain: web3-storage-local
+      cumulusBased: true
+      argsAppend:
+        - --collator
+        - --unsafe-rpc-external
+        - --experimental-webrtc
+      collators:
+        - {name: web3-storage-collator1}
+
+  hrmpChannels:
+    - {sender: 1502, recipient: 1501, maxCapacity: 8, maxMessageSize: 1048576}
+    - {sender: 1501, recipient: 1502, maxCapacity: 8, maxMessageSize: 1048576}
+    - {sender: 1502, recipient: 1500, maxCapacity: 8, maxMessageSize: 1048576}
+    - {sender: 1500, recipient: 1502, maxCapacity: 8, maxMessageSize: 1048576}
+
+  # Ordered bootstrap steps. Each is a shell script in product-preview-net
+  # today, run as a zombienet custom_process whose failure is only warn!-logged,
+  # so previewnet can currently report success with no XCM channels open. Here a
+  # non-zero exit fails the build and no artifact is published.
+  bootstrap:
+    - component: force-open-hrmp
+      wire:
+        RELAY_RPC: "${relay.rpc.url}"
+
+    - component: dotns-deploy
+      wire:
+        ASSET_HUB_RPC: "${asset-hub.rpc.url}"
+
+  # Captured into the artifact's metadata and addressable downstream as
+  # ${artifact.dotns.registry} / ${artifact.dotns.resolver}.
+  #
+  # Here the addresses are a deploy output; in a forked Paseo they are inherited
+  # state. Either way the consumer writes ${artifact.dotns.registry}, so dotli's
+  # wiring is the same in both environments.
+  publishes:
+    dotns.registry:
+      from: dotns-deploy.registry-address
+      description: DotNS registry contract address (H160).
+    dotns.resolver:
+      from: dotns-deploy.resolver-address
+      description: DotNS content-resolver contract address (H160).
