@@ -18,7 +18,7 @@ import re
 import typing
 import unittest
 
-from _common import ROOT, load_components, load_environments, load_recipes
+from _common import ROOT, load_components, load_environments, load_builds
 from sitegen import build_model, shapes
 from sitegen.types import render_dts
 
@@ -28,7 +28,7 @@ BUILT_PAGE = ROOT / "site" / "index.html"
 class ModelTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.model = build_model(load_components(), load_environments(), load_recipes())
+        cls.model = build_model(load_components(), load_environments(), load_builds())
         cls.envs = {e["name"]: e for e in cls.model["environments"]}
         cls.components = {c["name"]: c for c in cls.model["components"]}
 
@@ -39,25 +39,25 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(self.envs["paseo-next-v2"]["artifact"]["producer"], "bite")
         self.assertEqual(self.envs["previewnet"]["artifact"]["producer"], "build")
 
-    def test_build_env_inherits_chain_versions_from_recipe(self):
-        """A `build` artifact fixes chain versions in its recipe, so the
+    def test_build_env_inherits_chain_versions_from_build_spec(self):
+        """A `build` artifact fixes chain versions in its build spec, so the
         environment must not be the source of truth for them."""
         for name in ("relay", "asset-hub", "people", "bulletin", "web3-storage"):
             node = self.envs["previewnet"]["nodes"][name]
-            self.assertTrue(node["fromRecipe"], f"{name} should inherit from the recipe")
+            self.assertTrue(node["fromBuild"], f"{name} should inherit from the build spec")
             self.assertNotEqual(node["version"], "—", f"{name} resolved to nothing")
 
     def test_bite_env_owns_chain_versions(self):
         """For a fork the binary replaying the state is chosen per environment."""
         for name in ("relay", "asset-hub", "people", "bulletin"):
             node = self.envs["paseo-next-v2"]["nodes"][name]
-            self.assertFalse(node["fromRecipe"], f"{name} should not inherit")
+            self.assertFalse(node["fromBuild"], f"{name} should not inherit")
             self.assertEqual(node["version"], "stable2606")
 
     def test_services_always_pin_in_environment(self):
         for env in self.envs.values():
             node = env["nodes"]["identity-api"]
-            self.assertFalse(node["fromRecipe"])
+            self.assertFalse(node["fromBuild"])
             self.assertNotEqual(node["version"], "—")
 
     def test_structural_relay_edge(self):
@@ -110,13 +110,13 @@ class ModelTest(unittest.TestCase):
         }
         self.assertEqual(usage, {"paseo-next-v2", "previewnet"})
 
-    def test_runtimes_are_recipe_only(self):
-        """A runtime is named by a recipe, never instantiated in an environment, so
+    def test_runtimes_are_build_only(self):
+        """A runtime is named by a build spec, never instantiated in an environment, so
         it would otherwise look unused in the catalogue."""
         runtime = self.components["bulletin-runtime"]
         self.assertEqual(runtime["kind"], "runtime")
         self.assertTrue(runtime["usage"], "runtime shows as unused")
-        self.assertEqual({u["source"] for u in runtime["usage"]}, {"recipe"})
+        self.assertEqual({u["source"] for u in runtime["usage"]}, {"build"})
 
     def test_node_and_runtime_hotswap_differently(self):
         """set_code replaces a runtime; a node version change needs a restart."""
@@ -159,7 +159,7 @@ class ModelTest(unittest.TestCase):
     def test_deterministic(self):
         """No timestamps or set iteration leaking into the output, so a rebuild
         with unchanged definitions produces an identical page."""
-        again = build_model(load_components(), load_environments(), load_recipes())
+        again = build_model(load_components(), load_environments(), load_builds())
         self.assertEqual(
             json.dumps(self.model, sort_keys=True), json.dumps(again, sort_keys=True)
         )
@@ -175,7 +175,7 @@ class ContractTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.model = build_model(load_components(), load_environments(), load_recipes())
+        cls.model = build_model(load_components(), load_environments(), load_builds())
 
     @staticmethod
     def declared_keys(shape):

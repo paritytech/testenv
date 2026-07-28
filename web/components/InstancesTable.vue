@@ -76,11 +76,11 @@ function constraints(node: EnvNode): { text: string; warn: boolean }[] {
           <td class="ver">
             {{ row.node.version }}
             <span
-              v-if="row.node.fromRecipe"
+              v-if="row.node.fromBuild"
               class="cap"
-              title="fixed by the recipe that built this artifact"
+              title="fixed by the build spec that produced this artifact"
             >
-              recipe
+              build
             </span>
           </td>
           <td class="num">{{ row.node.paraId ?? "" }}</td>

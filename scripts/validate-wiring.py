@@ -17,7 +17,7 @@ Checks:
   9. fixed ports do not silently cap a `native` provider to one instance
  10. chain versions are pinned in the file the artifact producer makes canonical
  11. a fork's chainSpec references resolve, and are pinned to a commit
- 12. a `build` environment only selects paraIds its recipe builds
+ 12. a `build` environment only selects paraIds its build spec builds
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from _common import (
     legal_fields,
     load_components,
     load_environments,
-    load_recipes,
+    load_builds,
     parse_refs,
     report,
 )
@@ -45,24 +45,24 @@ SIGNER_KEY_RE = re.compile(r"(SURI|SIGNER|SECRET_KEY)", re.IGNORECASE)
 
 
 def check_environment(
-    env_name: str, env: dict, components: dict, recipes: dict
+    env_name: str, env: dict, components: dict, builds: dict
 ) -> list[Problem]:
     problems: list[Problem] = []
     where = env.get("__path", env_name)
     spec = env.get("spec") or {}
     instances = spec.get("components") or {}
     artifact = spec.get("artifact") or {}
-    art_keys = artifact_metadata_keys(env, recipes)
+    art_keys = artifact_metadata_keys(env, builds)
 
-    # A `build` producer must point at a recipe that exists.
+    # A `build` producer must point at a build spec that exists.
     if artifact.get("producer") == "build":
-        recipe_name = artifact.get("recipe")
-        if recipe_name not in recipes:
+        build_name = artifact.get("build")
+        if build_name not in builds:
             problems.append(
                 Problem(
                     where,
-                    f"artifact.recipe '{recipe_name}' has no recipes/{recipe_name}/recipe.yaml "
-                    f"(have: {sorted(recipes)})",
+                    f"artifact.build '{build_name}' has no builds/{build_name}/build.yaml "
+                    f"(have: {sorted(builds)})",
                 )
             )
 
@@ -83,7 +83,7 @@ def check_environment(
                 Problem(
                     where,
                     f"'{inst_name}' is a `job` component. Jobs run during artifact production "
-                    f"only — move it to the ArtifactRecipe's `bootstrap` list",
+                    f"only — move it to the ArtifactBuild's `bootstrap` list",
                 )
             )
         resolved[inst_name] = comp
@@ -146,13 +146,13 @@ def check_environment(
 
                 if ref.is_artifact:
                     # Resolves against `spec.artifact.metadata` for a bite
-                    # artifact, or the recipe's `publishes` for a built one.
+                    # artifact, or the build spec's `publishes` for a built one.
                     if ref.path not in art_keys:
                         problems.append(
                             Problem(
                                 where,
                                 f"'{inst_name}.{key}': {ref} — '{ref.path}' is not declared in "
-                                f"artifact.metadata nor published by the recipe "
+                                f"artifact.metadata nor published by the build spec "
                                 f"(have: {sorted(art_keys) or 'nothing'})",
                             )
                         )
@@ -239,7 +239,7 @@ def check_environment(
     # (7b) chain-component version ownership depends on the producer.
     #
     #   build — the artifact was constructed by those binaries and their versions
-    #           are part of its key, so the recipe owns them.
+    #           are part of its key, so the build spec owns them.
     #   bite  — the artifact is state; the binary replaying it is a spawn-time
     #           choice, so the environment owns it.
     #
@@ -257,8 +257,8 @@ def check_environment(
                 Problem(
                     where,
                     f"'{inst_name}' pins a version, but this environment builds its artifact from "
-                    f"recipe '{artifact.get('recipe')}', which already fixes chain versions — "
-                    f"remove it here or change it in the recipe",
+                    f"build spec '{artifact.get('build')}', which already fixes chain versions — "
+                    f"remove it here or change it in the build spec",
                 )
             )
         elif producer == "bite" and not has_version:
@@ -439,12 +439,12 @@ def check_environment(
                         )
                     )
 
-    # (10) a built environment's components must exist in its recipe's topology
+    # (10) a built environment's components must exist in its build spec's topology
     if artifact.get("producer") == "build":
-        recipe = recipes.get(artifact.get("recipe") or "")
-        if recipe:
-            rspec = recipe.get("spec") or {}
-            recipe_paras = {
+        build_spec = builds.get(artifact.get("build") or "")
+        if build_spec:
+            rspec = build_spec.get("spec") or {}
+            build_paras = {
                 p.get("paraId") for p in (rspec.get("parachains") or [])
             }
             for inst_name, inst in instances.items():
@@ -454,13 +454,13 @@ def check_environment(
                 pid = inst.get("paraId") or (
                     (comp["spec"].get("parachain") or {}).get("defaultParaId")
                 )
-                if pid not in recipe_paras:
+                if pid not in build_paras:
                     problems.append(
                         Problem(
                             where,
-                            f"'{inst_name}' selects paraId {pid}, which recipe "
-                            f"'{artifact.get('recipe')}' does not build "
-                            f"(builds: {sorted(x for x in recipe_paras if x is not None)})",
+                            f"'{inst_name}' selects paraId {pid}, which build spec "
+                            f"'{artifact.get('build')}' does not build "
+                            f"(builds: {sorted(x for x in build_paras if x is not None)})",
                         )
                     )
 
@@ -502,11 +502,11 @@ def topo_sort(nodes: set[str], edges: dict[str, set[str]]):
     return order, None
 
 
-def check_recipe(name: str, recipe: dict, components: dict) -> list[Problem]:
-    """Recipes own chain topology and the ordered bootstrap sequence."""
+def check_build(name: str, build_spec: dict, components: dict) -> list[Problem]:
+    """A build spec owns chain topology and the ordered bootstrap sequence."""
     problems: list[Problem] = []
-    where = recipe.get("__path", name)
-    spec = recipe.get("spec") or {}
+    where = build_spec.get("__path", name)
+    spec = build_spec.get("spec") or {}
 
     chains: dict[str, dict] = {}
     relay = spec.get("relaychain") or {}
@@ -533,14 +533,14 @@ def check_recipe(name: str, recipe: dict, components: dict) -> list[Problem]:
                 )
             para_ids.add(para["paraId"])
 
-    # HRMP channels must reference parachains this recipe actually builds.
+    # HRMP channels must reference parachains this build spec actually builds.
     for ch in spec.get("hrmpChannels") or []:
         for side in ("sender", "recipient"):
             if ch.get(side) not in para_ids:
                 problems.append(
                     Problem(
                         where,
-                        f"hrmpChannel {side}={ch.get(side)} is not a parachain this recipe "
+                        f"hrmpChannel {side}={ch.get(side)} is not a parachain this build spec "
                         f"builds (builds: {sorted(para_ids)})",
                     )
                 )
@@ -622,14 +622,14 @@ def check_recipe(name: str, recipe: dict, components: dict) -> list[Problem]:
 def main() -> int:
     components = load_components()
     environments = load_environments()
-    recipes = load_recipes()
+    builds = load_builds()
     problems: list[Problem] = []
 
-    for name, recipe in recipes.items():
-        problems += check_recipe(name, recipe, components)
+    for name, build_spec in builds.items():
+        problems += check_build(name, build_spec, components)
 
     for name, env in environments.items():
-        problems += check_environment(name, env, components, recipes)
+        problems += check_environment(name, env, components, builds)
 
     return report(problems, "wiring")
 

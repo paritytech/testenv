@@ -57,14 +57,14 @@ and CI fails if it drifts.
 schemas/
   component.schema.json       JSON Schema — editor completion + CI validation
   environment.schema.json
-  recipe.schema.json
+  build.schema.json
 components/
   <name>.yaml                 reusable, version-agnostic component definitions
 environments/
   paseo-next-v2/env.yaml      a pinned composition of components (the MVP target)
   previewnet/env.yaml
-recipes/
-  previewnet/recipe.yaml      how to build a genesis artifact
+builds/
+  previewnet/build.yaml       how to construct a genesis artifact
 scripts/                      validators, graph, impact, data generator
 web/                          the explorer: Vue app, styles, generated types
 justfile                      check | validate | test | site | impact
@@ -114,7 +114,7 @@ identity-api at `v2.3.0` with its People RPC coming from the `people` component.
 | `job` | artifact producer, not at spawn | `force-open-hrmp`, `dotns-deploy` |
 
 Chains are not special: a relaychain is a component whose kind is `relaychain`.
-Jobs appear only in a recipe's `bootstrap` list; validation rejects a `job` inside
+Jobs appear only in a build spec's `bootstrap` list; validation rejects a `job` inside
 an environment.
 
 ### The node and the runtime are separate components
@@ -133,7 +133,7 @@ Keeping them apart is what makes three things work:
 - **A node bump fans out correctly.** All four parachain nodes are the same image, so
   they share `artifactGroup: polkadot-omni-node` and cannot move independently.
 
-A runtime is named by a recipe, not instantiated in an environment: a `build`
+A runtime is named by a build spec, not instantiated in an environment: a `build`
 artifact is constructed with it, so its version is part of the artifact key. A
 `bite` artifact inherits whatever the live chain was running — wiring a runtime on a
 forked environment means deliberately overriding it, which is the upgrade test.
@@ -240,7 +240,7 @@ that pins them differently.
 | Environment | Producer | Purpose | Cadence |
 | --- | --- | --- | --- |
 | [`paseo-next-v2`](environments/paseo-next-v2/env.yaml) | `bite` of live paseo | Rehearsal space close to production. The MVP target. | Weekly + manual |
-| [`previewnet`](environments/previewnet/env.yaml) | `build` from [a recipe](recipes/previewnet/recipe.yaml) | Newest versions of everything, incl. chains not live anywhere | Nightly |
+| [`previewnet`](environments/previewnet/env.yaml) | `build` from [a build spec](builds/previewnet/build.yaml) | Newest versions of everything, incl. chains not live anywhere | Nightly |
 
 Spawning means restoring a cached artifact and wiring components to it. Where the
 artifact came from is a property of its producer, not a branch in the spawn path:
@@ -253,7 +253,7 @@ artifact:                     # paseo-next-v2
 
 artifact:                     # previewnet
   producer: build
-  recipe: previewnet
+  build: previewnet
   policy: allow-produce
 ```
 
@@ -289,9 +289,9 @@ spawn path.
 ### What lives where
 
 Topology, genesis config, HRMP channels and bootstrap steps are artifact-production
-concerns, so they live in a recipe rather than an environment:
+concerns, so they live in a build spec rather than an environment:
 
-| | Environment | Recipe |
+| | Environment | Build spec |
 | --- | --- | --- |
 | Which components, at which versions | ✅ | |
 | Wiring between them | ✅ | |
@@ -300,7 +300,7 @@ concerns, so they live in a recipe rather than an environment:
 | `genesisOverrides`, `hrmpChannels` | | ✅ |
 | `bootstrap` jobs and what they `publishes` | | ✅ |
 
-A recipe's `publishes` block captures deploy outputs into the artifact's metadata,
+A build spec's `publishes` block captures deploy outputs into the artifact's metadata,
 addressable as `${artifact.<path>}`. DotNS addresses are a deploy output for
 `build` and inherited state for `bite`, so dotli's config block is identical
 across both environments.
@@ -360,7 +360,7 @@ which file owns it:
 
 | Component kind | `build` artifact | `bite` artifact |
 | --- | --- | --- |
-| `relaychain`, `parachain` | the **recipe** owns it — the artifact was built by those binaries, and their versions are part of its key | the **environment** owns it — the artifact is state, and the binary replaying it is a spawn-time choice |
+| `relaychain`, `parachain` | the **build spec** owns it — the artifact was built by those binaries, and their versions are part of its key | the **environment** owns it — the artifact is state, and the binary replaying it is a spawn-time choice |
 | `service`, `app` | environment | environment |
 
 For a fork, changing the chain version means running a different node against the
@@ -428,10 +428,10 @@ Editing definitions needs only Python. `bun` is required for the explorer.
 - `replicas > 1` on a component declaring `scalable: false`
 - two `signingAccount` components sharing an account (nonce-lane collision)
 - `artifactGroup` members pinned to differing versions
-- `job` components placed in an environment instead of a recipe
-- a `build` environment selecting a paraId its recipe does not build
-- recipe `publishes` reading a capability its step does not provide
-- HRMP channels naming parachains the recipe does not build
+- `job` components placed in an environment instead of a build spec
+- a `build` environment selecting a paraId its build spec does not build
+- build-spec `publishes` reading a capability its step does not provide
+- HRMP channels naming parachains the build spec does not build
 
 Warnings rather than failures: a binary-only component in a k8s-enabled
 environment, and pinned ports that would cap a `native` provider to one instance.

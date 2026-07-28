@@ -52,7 +52,7 @@ spec:
   # binary change is a restart instead.
   # The node process, not the runtime: a version change means restarting it (one
   # collator at a time so the chain stays live). The set_code path belongs to the
-  # matching `-runtime` component, which a recipe supplies at genesis or an
+  # matching `-runtime` component, which a build spec supplies at genesis or an
   # environment's `runtimeOverride` swaps in.
 
   hotswappable: true

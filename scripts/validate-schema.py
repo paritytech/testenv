@@ -17,7 +17,7 @@ from _common import (
     Problem,
     load_components,
     load_environments,
-    load_recipes,
+    load_builds,
     load_yaml,
     report,
 )
@@ -67,16 +67,16 @@ def validate(kind: str, schema_file: str, docs: dict) -> list[Problem]:
 def main() -> int:
     components = load_components()
     environments = load_environments()
-    recipes = load_recipes()
+    builds = load_builds()
 
     problems = validate("Component", "component.schema.json", components)
     problems += validate("Environment", "environment.schema.json", environments)
-    if recipes:
-        problems += validate("ArtifactRecipe", "recipe.schema.json", recipes)
+    if builds:
+        problems += validate("ArtifactBuild", "build.schema.json", builds)
 
     print(
         f"schema: {len(components)} component(s), {len(environments)} environment(s), "
-        f"{len(recipes)} recipe(s)",
+        f"{len(builds)} build(s)",
         file=sys.stderr,
     )
     return report(problems, "schema")

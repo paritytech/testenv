@@ -18,12 +18,12 @@ function shortRepo(repo: string): string {
   return repo.replace("https://github.com/", "");
 }
 
-/** A runtime is named by a recipe, never instantiated in an environment, so mark
+/** A runtime is named by a build spec, never instantiated in an environment, so mark
  *  which of the two a usage came from rather than showing a bare name. */
 function usedIn(c: Component): string {
   if (c.usage.length === 0) return "—";
   const seen = new Set(
-    c.usage.map((u) => (u.source === "recipe" ? `${u.env} (recipe)` : u.env)),
+    c.usage.map((u) => (u.source === "build" ? `${u.env} (build)` : u.env)),
   );
   return [...seen].join(", ");
 }

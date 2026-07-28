@@ -1,10 +1,11 @@
-# yaml-language-server: $schema=../../schemas/recipe.schema.json
+# yaml-language-server: $schema=../../schemas/build.schema.json
 apiVersion: testenv.parity.io/v1alpha1
-kind: ArtifactRecipe
+kind: ArtifactBuild
 metadata:
   name: previewnet
   description: >-
-    Builds the Product Preview Network from genesis. This recipe exists because
+    Builds a Product Preview Network chain-state artifact from genesis. This exists
+    because
     previewnet cannot be forked: it carries chains that are not live anywhere
     (web3-storage, para 1600), and zombie-bite's relay chain is a closed enum
     that has no entry for previewnet's paseo-local relay.

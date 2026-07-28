@@ -17,7 +17,7 @@ import json
 import sys
 from pathlib import Path
 
-from _common import ROOT, load_components, load_environments, load_recipes
+from _common import ROOT, load_components, load_environments, load_builds
 from sitegen import build_model
 
 OUT = ROOT / "web" / "model.json"
@@ -26,7 +26,7 @@ OUT = ROOT / "web" / "model.json"
 def main() -> int:
     out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
 
-    model = build_model(load_components(), load_environments(), load_recipes())
+    model = build_model(load_components(), load_environments(), load_builds())
     # Sorted and separator-tight: deterministic, so an unchanged definition set
     # produces an identical file and no spurious rebuild.
     payload = json.dumps(model, separators=(",", ":"), sort_keys=True)

@@ -17,7 +17,7 @@ check: validate test typecheck fmt-check
 # Schema conformance + wiring + graph + invariants.
 validate: schema wiring
 
-# JSON Schema conformance for every component, environment and recipe.
+# JSON Schema conformance for every component, environment and build spec.
 # Unknown fields warn rather than fail, so schema additions never require a
 # lockstep env-manager deploy.
 schema:

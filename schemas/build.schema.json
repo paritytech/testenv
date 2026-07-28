@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/paritytech/testenv/schemas/recipe.schema.json",
-  "title": "testenv ArtifactRecipe",
-  "description": "How to build a chain-state artifact from genesis. Consumed by the `build` artifact producer, not at spawn time: the recipe's bootstrap steps run once, offline, and their results are stored in a content-addressed artifact that spawning restores. Chain topology, genesis config, HRMP channels and the ordered bootstrap sequence live here rather than in the Environment, which composes and wires components.\n\nRecipes cover chains that cannot be forked because they are not live anywhere yet, which the `bite` producer cannot serve.",
+  "$id": "https://github.com/paritytech/testenv/schemas/build.schema.json",
+  "title": "testenv ArtifactBuild",
+  "description": "How to build a chain-state artifact from genesis. Consumed by the `build` artifact producer, not at spawn time: its bootstrap steps run once, offline, and their results are stored in a content-addressed artifact that spawning restores. Chain topology, genesis config, HRMP channels and the ordered bootstrap sequence live here rather than in the Environment, which composes and wires components.\n\nBuild specs cover chains that cannot be forked because they are not live anywhere yet, which the `bite` producer cannot serve.",
   "type": "object",
   "required": [
     "apiVersion",
@@ -15,7 +15,7 @@
       "const": "testenv.parity.io/v1alpha1"
     },
     "kind": {
-      "const": "ArtifactRecipe"
+      "const": "ArtifactBuild"
     },
     "metadata": {
       "type": "object",
@@ -344,7 +344,7 @@
         },
         "wire": {
           "type": "object",
-          "description": "Bindings for the job's `requires`. Inside a build the chains are addressable by their recipe names, e.g. ${relay.rpc.url}.",
+          "description": "Bindings for the job's `requires`. Inside a build the chains are addressable by the names the build spec gives them, e.g. ${relay.rpc.url}.",
           "additionalProperties": true
         },
         "config": {

@@ -15,7 +15,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 COMPONENTS_DIR = ROOT / "components"
 ENVIRONMENTS_DIR = ROOT / "environments"
-RECIPES_DIR = ROOT / "recipes"
+BUILDS_DIR = ROOT / "builds"
 SCHEMAS_DIR = ROOT / "schemas"
 
 # ${component.capability[.field]} | ${instance.field} | ${artifact.<path>}
@@ -135,12 +135,12 @@ def load_environments() -> dict[str, dict]:
     return out
 
 
-def load_recipes() -> dict[str, dict]:
-    """name -> artifact-recipe document."""
+def load_builds() -> dict[str, dict]:
+    """name -> artifact-build document."""
     out: dict[str, dict] = {}
-    if not RECIPES_DIR.exists():
+    if not BUILDS_DIR.exists():
         return out
-    for path in sorted(RECIPES_DIR.glob("*/recipe.yaml")):
+    for path in sorted(BUILDS_DIR.glob("*/build.yaml")):
         doc = load_yaml(path)
         name = (doc.get("metadata") or {}).get("name") or path.parent.name
         doc["__path"] = str(path.relative_to(ROOT))
@@ -148,12 +148,12 @@ def load_recipes() -> dict[str, dict]:
     return out
 
 
-def artifact_metadata_keys(env: dict, recipes: dict[str, dict]) -> set[str]:
+def artifact_metadata_keys(env: dict, builds: dict[str, dict]) -> set[str]:
     """Dotted keys a `${artifact.<path>}` reference may resolve to.
 
     Two producers, one namespace: a `bite` artifact declares inherited values
     under `spec.artifact.metadata`, a `build` artifact declares them in its
-    recipe's `publishes`. Consumers cannot tell the difference, which is the
+    build spec's `publishes`. Consumers cannot tell the difference, which is the
     whole point of modelling origin as an artifact producer.
     """
     artifact = ((env.get("spec") or {}).get("artifact")) or {}
@@ -168,9 +168,9 @@ def artifact_metadata_keys(env: dict, recipes: dict[str, dict]) -> set[str]:
 
     flatten(artifact.get("metadata") or {})
 
-    recipe = recipes.get(artifact.get("recipe") or "")
-    if recipe:
-        for key in ((recipe.get("spec") or {}).get("publishes") or {}):
+    build_spec = builds.get(artifact.get("build") or "")
+    if build_spec:
+        for key in ((build_spec.get("spec") or {}).get("publishes") or {}):
             keys.add(key)
             # `dotns.registry` also makes `dotns` a valid prefix.
             parts = key.split(".")
