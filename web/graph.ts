@@ -20,7 +20,14 @@ export const GRAPH_GEOMETRY = {
 
 export type Geometry = typeof GRAPH_GEOMETRY;
 
-export const KINDS = ["relaychain", "parachain", "service", "app", "job"] as const;
+export const KINDS = [
+  "relaychain",
+  "parachain",
+  "runtime",
+  "service",
+  "app",
+  "job",
+] as const;
 
 export interface Position {
   x: number;

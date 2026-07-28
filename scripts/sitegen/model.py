@@ -27,9 +27,15 @@ from .shapes import (
 
 
 def version_ref(spec: dict) -> str:
-    """Render a `version:` value, preferring the resolved digest over the ref."""
+    """Render a `version:` value.
+
+    Prefers the resolved digest, then the human ref, then a local path — a locally
+    built artifact has no version but is still what is running.
+    """
     v = spec.get("version")
     if isinstance(v, dict):
+        if v.get("path"):
+            return f"local:{v['path'].rsplit('/', 1)[-1]}"
         return str(v.get("resolved") or v.get("ref") or "—")
     return str(v or "—")
 
@@ -214,14 +220,60 @@ def build_environment(env: dict, components: dict, recipes: dict) -> Environment
     }
 
 
-def build_catalogue(components: dict, environments: list) -> list[Component]:
-    """Every component, with the environments and versions that use it."""
+def recipe_usage(recipes: dict) -> dict[str, list[dict]]:
+    """Components a recipe references while building an artifact.
+
+    Runtimes and the chains they belong to are named by the recipe, not
+    instantiated in an environment, so without this they would look unused.
+    """
+    out: dict[str, list[dict]] = defaultdict(list)
+
+    def record(recipe_name: str, role: str, entry: dict) -> None:
+        name = entry.get("component")
+        if not name:
+            return
+        out[name].append(
+            {
+                "env": recipe_name,
+                "as": role,
+                "version": version_ref(entry),
+                "source": "recipe",
+            }
+        )
+
+    for recipe_name, recipe in recipes.items():
+        rspec = recipe.get("spec") or {}
+        relay = rspec.get("relaychain") or {}
+        record(recipe_name, "relaychain", relay)
+        if relay.get("runtime"):
+            record(recipe_name, "relaychain runtime", relay["runtime"])
+        for para in rspec.get("parachains") or []:
+            role = f"para {para.get('paraId', '?')}"
+            record(recipe_name, role, para)
+            if para.get("runtime"):
+                record(recipe_name, f"{role} runtime", para["runtime"])
+        for step in rspec.get("bootstrap") or []:
+            record(recipe_name, "bootstrap", step)
+    return out
+
+
+def build_catalogue(
+    components: dict, environments: list, recipes: dict
+) -> list[Component]:
+    """Every component, with the environments and recipes that use it."""
     usage: dict[str, list[dict]] = defaultdict(list)
     for env in environments:
         for name, node in env["nodes"].items():
             usage[node["component"]].append(
-                {"env": env["name"], "as": name, "version": node["version"]}
+                {
+                    "env": env["name"],
+                    "as": name,
+                    "version": node["version"],
+                    "source": "environment",
+                }
             )
+    for name, entries in recipe_usage(recipes).items():
+        usage[name].extend(entries)
 
     out = []
     for cname in sorted(components):
@@ -256,5 +308,5 @@ def build_model(components: dict, environments: dict, recipes: dict) -> Model:
     ]
     return {
         "environments": envs,
-        "components": build_catalogue(components, envs),
+        "components": build_catalogue(components, envs, recipes),
     }

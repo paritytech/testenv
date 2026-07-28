@@ -4,88 +4,166 @@
   "title": "testenv ArtifactRecipe",
   "description": "How to build a chain-state artifact from genesis. Consumed by the `build` artifact producer, not at spawn time: the recipe's bootstrap steps run once, offline, and their results are stored in a content-addressed artifact that spawning restores. Chain topology, genesis config, HRMP channels and the ordered bootstrap sequence live here rather than in the Environment, which composes and wires components.\n\nRecipes cover chains that cannot be forked because they are not live anywhere yet, which the `bite` producer cannot serve.",
   "type": "object",
-  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
   "properties": {
-    "apiVersion": { "const": "testenv.parity.io/v1alpha1" },
-    "kind": { "const": "ArtifactRecipe" },
+    "apiVersion": {
+      "const": "testenv.parity.io/v1alpha1"
+    },
+    "kind": {
+      "const": "ArtifactRecipe"
+    },
     "metadata": {
       "type": "object",
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "properties": {
-        "name": { "$ref": "#/$defs/name" },
-        "description": { "type": "string" },
-        "owners": { "type": "array", "items": { "type": "string" } }
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "description": {
+          "type": "string"
+        },
+        "owners": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
-    "spec": { "$ref": "#/$defs/spec" }
+    "spec": {
+      "$ref": "#/$defs/spec"
+    }
   },
-
   "$defs": {
-    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-
-    "duration": { "type": "string", "pattern": "^[0-9]+(ms|s|m|h|d)$" },
-
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^[0-9]+(ms|s|m|h|d)$"
+    },
     "version": {
+      "description": "`ref` names a published artifact; `path` points at one built locally (local builds only \u2014 see the environment schema).",
       "oneOf": [
-        { "type": "string" },
+        {
+          "type": "string"
+        },
         {
           "type": "object",
-          "required": ["ref"],
+          "required": [
+            "ref"
+          ],
           "properties": {
-            "ref": { "type": "string" },
-            "resolved": { "type": "string" }
+            "ref": {
+              "type": "string"
+            },
+            "resolved": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "type": "string"
+            }
           }
         }
       ]
     },
-
     "spec": {
       "type": "object",
-      "required": ["relaychain"],
+      "required": [
+        "relaychain"
+      ],
       "properties": {
-        "relaychain": { "$ref": "#/$defs/relaychain" },
+        "relaychain": {
+          "$ref": "#/$defs/relaychain"
+        },
         "parachains": {
           "type": "array",
-          "items": { "$ref": "#/$defs/parachain" }
+          "items": {
+            "$ref": "#/$defs/parachain"
+          }
         },
         "hrmpChannels": {
           "type": "array",
           "description": "Channels to force open during the build. A bite-produced artifact inherits its channels from live state and needs none of this.",
-          "items": { "$ref": "#/$defs/hrmpChannel" }
+          "items": {
+            "$ref": "#/$defs/hrmpChannel"
+          }
         },
         "bootstrap": {
           "type": "array",
           "description": "Ordered, run-once steps executed during artifact production. previewnet currently has ten of these as zombienet custom_processes; here they are explicit and ordered, and a failure fails the build rather than producing a broken artifact.",
-          "items": { "$ref": "#/$defs/bootstrapStep" }
+          "items": {
+            "$ref": "#/$defs/bootstrapStep"
+          }
         },
         "publishes": {
           "type": "object",
           "description": "Values captured from the build into the artifact's metadata, addressable by consumers as ${artifact.<key>}. DotNS addresses are a deploy output here and inherited state for a bite artifact, but an Environment references them the same way in both cases.",
           "additionalProperties": {
             "type": "object",
-            "required": ["from"],
+            "required": [
+              "from"
+            ],
             "properties": {
               "from": {
                 "type": "string",
                 "description": "Which bootstrap step's output to capture, as <step>.<capability>.",
-                "examples": ["dotns-deploy.registry-address"]
+                "examples": [
+                  "dotns-deploy.registry-address"
+                ]
               },
-              "description": { "type": "string" }
+              "description": {
+                "type": "string"
+              }
             }
           }
         }
       }
     },
-
     "relaychain": {
       "type": "object",
-      "required": ["component", "chain"],
+      "required": [
+        "component",
+        "chain"
+      ],
       "properties": {
-        "component": { "$ref": "#/$defs/name" },
-        "version": { "$ref": "#/$defs/version" },
-        "chain": { "type": "string", "examples": ["paseo-local"] },
-        "chainSpec": { "type": "string" },
-        "argsAppend": { "type": "array", "items": { "type": "string" } },
+        "component": {
+          "$ref": "#/$defs/name"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "chain": {
+          "type": "string",
+          "examples": [
+            "paseo-local"
+          ]
+        },
+        "chainSpec": {
+          "type": "string"
+        },
+        "argsAppend": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "genesisOverrides": {
           "type": "object",
           "description": "Genesis config patch, e.g. scheduler_params for elastic scaling."
@@ -93,72 +171,177 @@
         "nodes": {
           "type": "array",
           "minItems": 1,
-          "items": { "$ref": "#/$defs/node" }
-        }
-      }
-    },
-
-    "parachain": {
-      "type": "object",
-      "required": ["component", "paraId", "chain"],
-      "properties": {
-        "component": { "$ref": "#/$defs/name" },
-        "version": { "$ref": "#/$defs/version" },
-        "paraId": { "type": "integer", "minimum": 0 },
-        "chain": { "type": "string" },
-        "chainSpec": { "type": "string" },
-        "cumulusBased": { "type": "boolean", "default": true },
-        "argsAppend": { "type": "array", "items": { "type": "string" } },
-        "genesisOverrides": { "type": "object" },
-        "collators": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "$ref": "#/$defs/node" }
-        }
-      }
-    },
-
-    "node": {
-      "type": "object",
-      "required": ["name"],
-      "properties": {
-        "name": { "type": "string" },
-        "validator": { "type": "boolean", "default": true },
-        "balance": { "type": "integer", "minimum": 0 },
-        "argsAppend": { "type": "array", "items": { "type": "string" } },
-        "ports": {
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "runtime": {
           "type": "object",
-          "description": "Explicit ports. Only meaningful inside a build, where the topology is fixed; a restored artifact gets its ports allocated per instance by env-manager, so pinning here does not cap concurrency the way previewnet's ports.env does today.",
+          "required": [
+            "component"
+          ],
+          "description": "The runtime wasm this chain starts with. It belongs here rather than in the Environment for the same reason chain versions do: the artifact is constructed with it, so its version is part of the artifact key. A `bite` artifact instead inherits whatever runtime the live chain was running, and overriding it there is an Environment-level decision (the Upgrade Integration Test).",
           "properties": {
-            "rpc": { "type": "integer", "minimum": 1, "maximum": 65535 },
-            "p2p": { "type": "integer", "minimum": 1, "maximum": 65535 },
-            "prometheus": { "type": "integer", "minimum": 1, "maximum": 65535 }
+            "component": {
+              "$ref": "#/$defs/name",
+              "description": "A component whose kind is `runtime`."
+            },
+            "version": {
+              "$ref": "#/$defs/version"
+            }
           }
         }
       }
     },
-
-    "hrmpChannel": {
+    "parachain": {
       "type": "object",
-      "required": ["sender", "recipient"],
+      "required": [
+        "component",
+        "paraId",
+        "chain"
+      ],
       "properties": {
-        "sender": { "type": "integer", "minimum": 0 },
-        "recipient": { "type": "integer", "minimum": 0 },
-        "maxCapacity": { "type": "integer", "minimum": 1, "default": 8 },
-        "maxMessageSize": { "type": "integer", "minimum": 1, "default": 1048576 }
+        "component": {
+          "$ref": "#/$defs/name"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "paraId": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "chain": {
+          "type": "string"
+        },
+        "chainSpec": {
+          "type": "string"
+        },
+        "cumulusBased": {
+          "type": "boolean",
+          "default": true
+        },
+        "argsAppend": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "genesisOverrides": {
+          "type": "object"
+        },
+        "collators": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "runtime": {
+          "type": "object",
+          "required": [
+            "component"
+          ],
+          "description": "The runtime wasm this chain starts with. It belongs here rather than in the Environment for the same reason chain versions do: the artifact is constructed with it, so its version is part of the artifact key. A `bite` artifact instead inherits whatever runtime the live chain was running, and overriding it there is an Environment-level decision (the Upgrade Integration Test).",
+          "properties": {
+            "component": {
+              "$ref": "#/$defs/name",
+              "description": "A component whose kind is `runtime`."
+            },
+            "version": {
+              "$ref": "#/$defs/version"
+            }
+          }
+        }
       }
     },
-
+    "node": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "validator": {
+          "type": "boolean",
+          "default": true
+        },
+        "balance": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "argsAppend": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ports": {
+          "type": "object",
+          "description": "Explicit ports. Only meaningful inside a build, where the topology is fixed; a restored artifact gets its ports allocated per instance by env-manager, so pinning here does not cap concurrency the way previewnet's ports.env does today.",
+          "properties": {
+            "rpc": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "p2p": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "prometheus": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          }
+        }
+      }
+    },
+    "hrmpChannel": {
+      "type": "object",
+      "required": [
+        "sender",
+        "recipient"
+      ],
+      "properties": {
+        "sender": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recipient": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxCapacity": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 8
+        },
+        "maxMessageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1048576
+        }
+      }
+    },
     "bootstrapStep": {
       "type": "object",
-      "required": ["component"],
+      "required": [
+        "component"
+      ],
       "description": "One run-once step. Must exit zero; a non-zero exit fails artifact production, so a broken artifact is never published.",
       "properties": {
         "component": {
           "$ref": "#/$defs/name",
           "description": "A component whose kind is `job`."
         },
-        "version": { "$ref": "#/$defs/version" },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
         "wire": {
           "type": "object",
           "description": "Bindings for the job's `requires`. Inside a build the chains are addressable by their recipe names, e.g. ${relay.rpc.url}.",
@@ -166,9 +349,18 @@
         },
         "config": {
           "type": "object",
-          "additionalProperties": { "type": ["string", "number", "boolean"] }
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
         },
-        "timeout": { "$ref": "#/$defs/duration", "default": "300s" }
+        "timeout": {
+          "$ref": "#/$defs/duration",
+          "default": "300s"
+        }
       }
     }
   }

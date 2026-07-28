@@ -20,6 +20,10 @@ spec:
     cumulusBased: true
     defaultChain: individuality-local
 
+  # All four parachain nodes are the same image, so they cannot be versioned
+  # independently — a node bump moves all of them.
+  artifactGroup: polkadot-omni-node
+
   provides:
     - name: rpc
       protocol: ws
@@ -40,8 +44,13 @@ spec:
       fields: [genesisHash]
 
   # Para runtime upgrades apply on-chain via set_code with no respawn.
+  # The node process, not the runtime: a version change means restarting it (one
+  # collator at a time so the chain stays live). The set_code path belongs to the
+  # matching `-runtime` component, which a recipe supplies at genesis or an
+  # environment's `runtimeOverride` swaps in.
+
   hotswappable: true
-  hotswapMethod: runtime-upgrade
+  hotswapMethod: restart
 
   health:
     kind: substrate-rpc

@@ -25,7 +25,7 @@ T = TypeVar("T")
 #: Field documentation, carried through to the generated TypeScript.
 Doc = Annotated
 
-Kind = Literal["relaychain", "parachain", "service", "app", "job"]
+Kind = Literal["relaychain", "parachain", "runtime", "service", "app", "job"]
 HotswapMethod = Literal["runtime-upgrade", "redeploy", "restart", "none"]
 Producer = Literal["bite", "build"]
 
@@ -52,8 +52,14 @@ class Usage(TypedDict):
     """Where a component is used, and at which version."""
 
     env: str
-    as_: Annotated[str, "Name within that environment."]
+    as_: Annotated[str, "Name within that environment or recipe."]
     version: str
+    source: Annotated[
+        Literal["environment", "recipe"],
+        "`recipe` covers chains and runtimes referenced while BUILDING an artifact "
+        "rather than instantiated in an environment — a runtime is only ever the "
+        "former.",
+    ]
 
 
 class ArtifactInfo(TypedDict):

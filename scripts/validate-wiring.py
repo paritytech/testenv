@@ -15,7 +15,9 @@ Checks:
   7. replicas == 1 wherever the component declares `scalable: false`
   8. no two `signingAccount` components share a signing account
   9. fixed ports do not silently cap a `native` provider to one instance
- 10. HRMP channels reference parachains that exist in the environment
+ 10. chain versions are pinned in the file the artifact producer makes canonical
+ 11. a fork's chainSpec references resolve, and are pinned to a commit
+ 12. a `build` environment only selects paraIds its recipe builds
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from collections import defaultdict
 
 from _common import (
     INSTANCE_FIELDS,
+    ROOT,
     Problem,
     artifact_metadata_keys,
     capabilities_of,
@@ -279,6 +282,111 @@ def check_environment(
                 )
             )
 
+    # (7c) a fork's chainspec references must be resolvable.
+    #
+    # zombie-bite generates specs only for the system chains it knows by name; a
+    # `custom` parachain must be handed one. A path that does not exist, or an
+    # unpinned URL, only fails hours into a bite — and an unpinned reference makes
+    # the artifact non-reproducible, because paritytech/chainspecs tracks
+    # development branches and refreshes weekly.
+    for para in ((artifact.get("source") or {}).get("parachains") or []):
+        chain_spec = para.get("chainSpec")
+        name = para.get("name", "?")
+        if not chain_spec:
+            problems.append(
+                Problem(
+                    where,
+                    f"fork parachain '{name}' has no chainSpec; zombie-bite cannot "
+                    f"generate one for a non-built-in parachain",
+                )
+            )
+            continue
+        if chain_spec.startswith(("http://", "https://")):
+            if "/chainspecs/" in chain_spec and not re.search(r"/[0-9a-f]{40}/", chain_spec):
+                problems.append(
+                    Problem(
+                        where,
+                        f"fork parachain '{name}' references paritytech/chainspecs "
+                        f"without a commit pin — that repo tracks development "
+                        f"branches and refreshes weekly, so the artifact would not "
+                        f"be reproducible",
+                    )
+                )
+        elif not (ROOT / chain_spec).exists():
+            problems.append(
+                Problem(
+                    where,
+                    f"fork parachain '{name}' chainSpec '{chain_spec}' does not exist",
+                )
+            )
+
+    # (7d) locally built artifacts, and runtime overrides.
+    providers_declared = (spec.get("defaults") or {}).get("providers") or []
+    remote = [p for p in providers_declared if p in ("k8s", "docker")]
+
+    def check_local_path(version, what: str) -> None:
+        """A path only resolves on the machine that built it."""
+        if isinstance(version, dict) and version.get("path") and remote:
+            problems.append(
+                Problem(
+                    where,
+                    f"{what} uses a local path '{version['path']}', but this environment "
+                    f"enables {remote} — env-manager on a cluster cannot read a "
+                    f"developer's filesystem. Publish the build and use `ref`",
+                )
+            )
+
+    for inst_name, inst in instances.items():
+        check_local_path(inst.get("version"), f"'{inst_name}'")
+
+        override = inst.get("runtimeOverride")
+        if not override:
+            continue
+
+        rname = override.get("component")
+        rcomp = components.get(rname)
+        if rcomp is None:
+            problems.append(
+                Problem(
+                    where,
+                    f"'{inst_name}' runtimeOverride references unknown component '{rname}'",
+                )
+            )
+        elif (rcomp.get("spec") or {}).get("kind") != "runtime":
+            problems.append(
+                Problem(
+                    where,
+                    f"'{inst_name}' runtimeOverride '{rname}' has kind "
+                    f"'{(rcomp.get('spec') or {}).get('kind')}' — it must be a `runtime` "
+                    f"component",
+                )
+            )
+
+        comp = resolved.get(inst_name)
+        if comp and (comp.get("spec") or {}).get("kind") not in ("relaychain", "parachain"):
+            problems.append(
+                Problem(
+                    where,
+                    f"'{inst_name}' is not a chain, so a runtimeOverride means nothing",
+                )
+            )
+
+        check_local_path(override.get("version"), f"'{inst_name}' runtimeOverride")
+
+        # `in-artifact` re-bites, which costs hours. Say so rather than let someone
+        # discover it from a stalled spawn.
+        if override.get("apply") == "in-artifact" and artifact.get("producer") == "bite":
+            problems.append(
+                Problem(
+                    where,
+                    f"'{inst_name}' runtimeOverride uses apply: in-artifact, which changes "
+                    f"the artifact key — every spawn re-syncs the source chain instead of "
+                    f"hitting the cache. Use at-spawn unless the fork must never run the "
+                    f"inherited runtime",
+                    error=False,
+                )
+            )
+
     # (8b) components sharing a build artifact are one release unit
     groups: dict[str, dict[str, str]] = defaultdict(dict)
     for inst_name, inst in instances.items():
@@ -289,7 +397,12 @@ def check_environment(
         if not group:
             continue
         version = inst.get("version")
-        ref = version.get("ref") if isinstance(version, dict) else version
+        if isinstance(version, dict):
+            # A local path is as much a version as a ref, and reads better than None
+            # when the two forms are mixed within a group.
+            ref = version.get("resolved") or version.get("ref") or version.get("path")
+        else:
+            ref = version
         groups[group][inst_name] = str(ref)
     for group, members in groups.items():
         if len(set(members.values())) > 1:
@@ -306,8 +419,13 @@ def check_environment(
     providers = ((spec.get("defaults") or {}).get("providers") or [])
     if any(p in providers for p in ("k8s", "docker")):
         for inst_name, comp in resolved.items():
-            artifact = (comp.get("spec") or {}).get("artifact") or {}
-            if not artifact.get("image") and not artifact.get("bundle"):
+            comp_spec = comp.get("spec") or {}
+            # A runtime is a wasm blob a chain consumes, not a deployed process, so
+            # having no image says nothing about whether it works on k8s.
+            if comp_spec.get("kind") == "runtime":
+                continue
+            comp_artifact = comp_spec.get("artifact") or {}
+            if not comp_artifact.get("image") and not comp_artifact.get("bundle"):
                 problems.append(
                     Problem(
                         where,
@@ -438,6 +556,30 @@ def check_recipe(name: str, recipe: dict, components: dict) -> list[Problem]:
                         f"builds (builds: {sorted(para_ids)})",
                     )
                 )
+
+    # A chain's `runtime:` must name a component whose kind is actually `runtime`.
+    # Pointing it at a node image would silently produce an unbootable artifact.
+    chain_entries = [("relaychain", spec.get("relaychain") or {})]
+    chain_entries += [("parachain", para) for para in (spec.get("parachains") or [])]
+    for label, entry in chain_entries:
+        runtime = entry.get("runtime")
+        if not runtime:
+            continue
+        rname = runtime.get("component")
+        rcomp = components.get(rname)
+        if rcomp is None:
+            problems.append(
+                Problem(where, f"{label} runtime references unknown component '{rname}'")
+            )
+        elif (rcomp.get("spec") or {}).get("kind") != "runtime":
+            problems.append(
+                Problem(
+                    where,
+                    f"{label} runtime '{rname}' has kind "
+                    f"'{(rcomp.get('spec') or {}).get('kind')}' — it must be a `runtime` "
+                    f"component, not the node",
+                )
+            )
 
     # Bootstrap steps must be `job` components, and `publishes` must point at a
     # capability one of them actually provides.

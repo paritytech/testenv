@@ -57,6 +57,7 @@ spec:
 
   # Relay runtimes upgrade on-chain via set_code; a node version change needs the
   # process restarted, done one validator at a time so the chain stays live.
+
   hotswappable: true
   hotswapMethod: restart
 

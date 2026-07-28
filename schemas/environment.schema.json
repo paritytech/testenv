@@ -424,11 +424,14 @@
         },
         "resources": {
           "$ref": "#/$defs/resources"
+        },
+        "runtimeOverride": {
+          "$ref": "#/$defs/runtimeOverride"
         }
       }
     },
     "version": {
-      "description": "`ref` is human intent; `resolved` is the exact digest/commit that makes this a lockfile. A bare string is shorthand for {ref: <string>}.",
+      "description": "Which build to run. `ref` names a published artifact; `path` points at one built locally. A bare string is shorthand for {ref: <string>}.",
       "oneOf": [
         {
           "type": "string"
@@ -441,19 +444,30 @@
           "properties": {
             "ref": {
               "type": "string",
-              "description": "Tag, branch, or commit as written by a human.",
+              "description": "Tag, branch or commit as written by a human.",
               "examples": [
                 "v2.3.0",
-                "master",
-                "stable2503"
+                "stable2606"
               ]
             },
             "resolved": {
               "type": "string",
-              "description": "Exact image digest or commit hash. Filled in by env-update automation once the component's release gate passes.",
+              "description": "Exact image digest or commit hash, filled in by env-update automation. This is what makes the environment a lockfile."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "path"
+          ],
+          "description": "A locally built artifact. LOCAL SPAWNS ONLY \u2014 env-manager on a cluster cannot read a developer's filesystem, so validation rejects this in an environment that enables the k8s or docker provider. For CI, publish the build and use `ref`.",
+          "properties": {
+            "path": {
+              "type": "string",
               "examples": [
-                "sha256:9c1f2e\u2026",
-                "f754905"
+                "./target/release/polkadot-omni-node",
+                "./target/release/wbuild/bulletin-runtime/bulletin_runtime.compact.compressed.wasm"
               ]
             }
           }
@@ -565,6 +579,29 @@
           "examples": [
             "50Gi"
           ]
+        }
+      }
+    },
+    "runtimeOverride": {
+      "type": "object",
+      "required": [
+        "component"
+      ],
+      "description": "Replace the runtime this chain would otherwise use. `apply` decides the cost:\n\n  * `at-spawn` (default) \u2014 the chains come up on the runtime the artifact carries, then a set_code upgrade swaps it. The artifact is untouched, so the cache still hits and the spawn stays minutes. This is the Upgrade Integration Test: start on the old runtime, upgrade, verify nothing broke.\n  * `in-artifact` \u2014 the runtime is baked in during the bite, so the fork STARTS on it. That changes the artifact key, which means a cache miss and a full re-sync (hours). Only needed when the chain must never run the old runtime, e.g. testing migration from block zero.",
+      "properties": {
+        "component": {
+          "$ref": "#/$defs/name",
+          "description": "A component whose kind is `runtime`."
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "apply": {
+          "enum": [
+            "at-spawn",
+            "in-artifact"
+          ],
+          "default": "at-spawn"
         }
       }
     }

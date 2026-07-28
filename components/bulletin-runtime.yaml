@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: bulletin-runtime
+  description: Bulletin Chain runtime wasm.
+  owners: [paritytech/bulletin]
+  repo: https://github.com/paritytech/polkadot-bulletin-chain
+spec:
+  kind: runtime
+
+  # Separate from the `bulletin` node component because the two are released from
+  # different repositories on different cadences: the node is
+  # `parity/polkadot-omni-node` out of polkadot-sdk, the runtime is a wasm asset on
+  # this repo's releases. Keeping them apart is what makes "bump only the runtime"
+  # expressible — which is the PRD's Upgrade Integration Test.
+  artifact:
+    wasm: bulletin_paseo_runtime.wasm
+    fetch:
+      githubRelease: paritytech/polkadot-bulletin-chain
+      asset: bulletin_paseo_runtime.compact.compressed.wasm
+
+  provides:
+    - name: wasm
+      protocol: artifact
+      description: The runtime blob, consumed at genesis or by a set_code upgrade.
+
+  # The reason this component exists as its own thing: a runtime can be replaced on
+  # a live chain with no respawn. The node cannot.
+  hotswappable: true
+  hotswapMethod: runtime-upgrade
+
+  health:
+    kind: none

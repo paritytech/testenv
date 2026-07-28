@@ -24,6 +24,11 @@ spec:
   relaychain:
     component: polkadot-validator
     version: {ref: stable2606}
+    # The node and the runtime are separate components on separate cadences; the
+    # artifact is built with both, so both versions are part of its key.
+    runtime:
+      component: paseo-relay-runtime
+      version: {ref: latest}
     chain: paseo-local
     genesisOverrides:
       # Elastic scaling: 2 extra cores so Asset Hub can do 2-second blocks.
@@ -45,6 +50,9 @@ spec:
   parachains:
     - component: asset-hub-next
       version: {ref: stable2606}
+      runtime:
+        component: asset-hub-next-runtime
+        version: {ref: latest}
       paraId: 1500
       chain: asset-hub-local
       cumulusBased: true
@@ -58,6 +66,9 @@ spec:
 
     - component: people-next
       version: {ref: stable2606}
+      runtime:
+        component: people-next-runtime
+        version: {ref: latest}
       paraId: 1502
       chain: individuality-local
       cumulusBased: true
@@ -71,6 +82,9 @@ spec:
 
     - component: bulletin
       version: {ref: master}
+      runtime:
+        component: bulletin-runtime
+        version: {ref: latest}
       paraId: 1501
       chain: bulletin-local
       cumulusBased: true
@@ -89,6 +103,9 @@ spec:
     # live is only possible from genesis.
     - component: web3-storage
       version: {ref: master}
+      runtime:
+        component: web3-storage-runtime
+        version: {ref: latest}
       paraId: 1600
       chain: web3-storage-local
       cumulusBased: true

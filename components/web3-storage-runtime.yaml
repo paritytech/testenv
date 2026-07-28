@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: web3-storage-runtime
+  description: Web3 Storage chain runtime wasm.
+  owners: [paritytech/w3s]
+  repo: https://github.com/paritytech/web3-storage
+spec:
+  kind: runtime
+
+  artifact:
+    wasm: storage_paseo_runtime.wasm
+    fetch:
+      githubRelease: paritytech/web3-storage
+      asset: storage_paseo_runtime.compact.compressed.wasm
+
+  provides:
+    - name: wasm
+      protocol: artifact
+
+  hotswappable: true
+  hotswapMethod: runtime-upgrade
+
+  health:
+    kind: none

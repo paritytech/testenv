@@ -89,7 +89,13 @@ class ModelTest(unittest.TestCase):
         self.assertTrue(writer["signing"])
 
     def test_hotswap_surfaced(self):
-        self.assertEqual(self.components["asset-hub-next"]["hotswap"], "runtime-upgrade")
+        # The chain component is the node, so a version change is a restart. The
+        # set_code path lives on its `-runtime` component; see
+        # test_node_and_runtime_hotswap_differently.
+        self.assertEqual(self.components["asset-hub-next"]["hotswap"], "restart")
+        self.assertEqual(
+            self.components["asset-hub-next-runtime"]["hotswap"], "runtime-upgrade"
+        )
         self.assertIsNone(self.components["postgres"]["hotswap"], "postgres is stateful")
 
     def test_binary_only_components_have_no_image(self):
@@ -97,8 +103,33 @@ class ModelTest(unittest.TestCase):
         self.assertTrue(self.components["eth-rpc"]["binary"])
 
     def test_catalogue_records_usage(self):
-        usage = {u["env"] for u in self.components["identity-api"]["usage"]}
+        usage = {
+            u["env"]
+            for u in self.components["identity-api"]["usage"]
+            if u["source"] == "environment"
+        }
         self.assertEqual(usage, {"paseo-next-v2", "previewnet"})
+
+    def test_runtimes_are_recipe_only(self):
+        """A runtime is named by a recipe, never instantiated in an environment, so
+        it would otherwise look unused in the catalogue."""
+        runtime = self.components["bulletin-runtime"]
+        self.assertEqual(runtime["kind"], "runtime")
+        self.assertTrue(runtime["usage"], "runtime shows as unused")
+        self.assertEqual({u["source"] for u in runtime["usage"]}, {"recipe"})
+
+    def test_node_and_runtime_hotswap_differently(self):
+        """set_code replaces a runtime; a node version change needs a restart."""
+        self.assertEqual(self.components["bulletin-runtime"]["hotswap"], "runtime-upgrade")
+        self.assertEqual(self.components["bulletin"]["hotswap"], "restart")
+
+    def test_parachain_nodes_share_one_artifact_group(self):
+        """All four use parity/polkadot-omni-node, so a node bump moves all of them."""
+        groups = {
+            n: self.components[n]["group"]
+            for n in ("asset-hub-next", "people-next", "bulletin", "web3-storage")
+        }
+        self.assertEqual(set(groups.values()), {"polkadot-omni-node"}, groups)
 
     def test_deterministic(self):
         """No timestamps or set iteration leaking into the output, so a rebuild

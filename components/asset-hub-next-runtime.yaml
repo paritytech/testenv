@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../schemas/component.schema.json
+apiVersion: testenv.parity.io/v1alpha1
+kind: Component
+metadata:
+  name: asset-hub-next-runtime
+  description: Asset Hub Next runtime wasm, with elastic scaling enabled.
+  owners: [paritytech/sdk-node]
+  repo: https://github.com/paritytech/polkadot-sdk
+spec:
+  kind: runtime
+
+  # previewnet fetches this wasm from the product-preview-net release rather than
+  # from polkadot-sdk directly, because that release is what builds the Paseo Next
+  # variant. The node it runs under is a separate component on its own version.
+  artifact:
+    wasm: next_asset_hub_paseo_runtime.wasm
+    fetch:
+      githubRelease: paritytech/product-preview-net
+      asset: next_asset_hub_paseo_runtime.wasm
+
+  provides:
+    - name: wasm
+      protocol: artifact
+
+  hotswappable: true
+  hotswapMethod: runtime-upgrade
+
+  health:
+    kind: none

@@ -108,6 +108,7 @@ identity-api at `v2.3.0` with its People RPC coming from the `people` component.
 | --- | --- | --- |
 | `relaychain` | zombienet | `polkadot-validator` |
 | `parachain` | zombienet | `asset-hub-next`, `people-next`, `bulletin`, `web3-storage` |
+| `runtime` | nothing — it is a wasm blob a chain consumes | `bulletin-runtime`, `asset-hub-next-runtime` |
 | `service` | env-manager | `identity-api`, `eth-rpc`, `kubo-ipfs`, `postgres` |
 | `app` | env-manager | `dotli` |
 | `job` | artifact producer, not at spawn | `force-open-hrmp`, `dotns-deploy` |
@@ -115,6 +116,27 @@ identity-api at `v2.3.0` with its People RPC coming from the `people` component.
 Chains are not special: a relaychain is a component whose kind is `relaychain`.
 Jobs appear only in a recipe's `bootstrap` list; validation rejects a `job` inside
 an environment.
+
+### The node and the runtime are separate components
+
+A chain component is the **node process**; its runtime wasm is a separate component
+released from a different repository on its own cadence. `bulletin` is
+`parity/polkadot-omni-node` out of polkadot-sdk; `bulletin-runtime` is a wasm asset
+on `polkadot-bulletin-chain` releases.
+
+Keeping them apart is what makes three things work:
+
+- **"Bump only the runtime" is expressible** — which is the Upgrade Integration Test.
+- **`hotswapMethod` is truthful.** `set_code` replaces a runtime with no respawn, so
+  the runtime is `runtime-upgrade`; a node version change needs a restart, so the
+  chain is `restart`.
+- **A node bump fans out correctly.** All four parachain nodes are the same image, so
+  they share `artifactGroup: polkadot-omni-node` and cannot move independently.
+
+A runtime is named by a recipe, not instantiated in an environment: a `build`
+artifact is constructed with it, so its version is part of the artifact key. A
+`bite` artifact inherits whatever the live chain was running — wiring a runtime on a
+forked environment means deliberately overriding it, which is the upgrade test.
 
 ## Wiring
 
@@ -252,6 +274,43 @@ A recipe's `publishes` block captures deploy outputs into the artifact's metadat
 addressable as `${artifact.<path>}`. DotNS addresses are a deploy output for
 `build` and inherited state for `bite`, so dotli's config block is identical
 across both environments.
+
+## Running a locally built binary or runtime
+
+The everyday loop: you built something and want a fork running it.
+
+```yaml
+# a node you built — LOCAL SPAWNS ONLY
+people:
+  component: people-next
+  version: {path: ./target/release/polkadot-omni-node}
+
+# a runtime you built, swapped in after the chains are up
+people:
+  component: people-next
+  version: {ref: stable2606}
+  runtimeOverride:
+    component: people-next-runtime
+    version: {path: ./target/release/wbuild/…/next_people_paseo_runtime.compact.compressed.wasm}
+    apply: at-spawn        # default
+```
+
+Two rules make this cheap or expensive:
+
+| Override | Mechanism | Cost |
+| --- | --- | --- |
+| Node binary | the artifact is *state*; you pick the binary that replays it | free — cache hit |
+| Runtime, `apply: at-spawn` | chains boot on the inherited runtime, then `set_code` | free — cache hit |
+| Runtime, `apply: in-artifact` | baked in during the bite, so the fork *starts* on it | **cache miss — full re-sync, hours** |
+
+`at-spawn` is the default and is also what the Upgrade Integration Test wants: start
+on the old runtime, upgrade, verify nothing broke. Reach for `in-artifact` only when
+the chain must never run the inherited runtime — testing a migration from block zero,
+say. Validation warns when you do.
+
+`version: {path: …}` resolves on the machine that built it, so validation **rejects
+it in an environment that enables k8s or docker** — env-manager on a cluster cannot
+read your filesystem. For CI, publish the build and reference it with `ref`.
 
 ## Versions are locks
 

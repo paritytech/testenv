@@ -17,6 +17,16 @@ function requirementChips(component: Component) {
 function shortRepo(repo: string): string {
   return repo.replace("https://github.com/", "");
 }
+
+/** A runtime is named by a recipe, never instantiated in an environment, so mark
+ *  which of the two a usage came from rather than showing a bare name. */
+function usedIn(c: Component): string {
+  if (c.usage.length === 0) return "—";
+  const seen = new Set(
+    c.usage.map((u) => (u.source === "recipe" ? `${u.env} (recipe)` : u.env)),
+  );
+  return [...seen].join(", ");
+}
 </script>
 
 <template>
@@ -50,7 +60,7 @@ function shortRepo(repo: string): string {
           </td>
           <td><CapabilityChips :chips="c.provides" /></td>
           <td><CapabilityChips :chips="requirementChips(c)" /></td>
-          <td class="muted">{{ c.usage.map((u) => u.env).join(", ") || "—" }}</td>
+          <td class="muted">{{ usedIn(c) }}</td>
           <td>
             <a v-if="c.repo" :href="c.repo">{{ shortRepo(c.repo) }}</a>
             <span v-else class="muted">—</span>

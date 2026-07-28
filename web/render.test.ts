@@ -134,9 +134,9 @@ test("the page is not blank: every section is populated", () => {
   expect(doc.querySelectorAll("#counts .count").length).toBeGreaterThan(0);
   expect(doc.querySelectorAll("#tabs .tab").length).toBe(2);
   // Direct children only: each entry nests a swatch span inside.
-  expect(doc.querySelectorAll("#legend > span").length).toBe(5);
+  expect(doc.querySelectorAll("#legend > span").length).toBe(6);
   expect(doc.querySelectorAll("#instances tbody tr").length).toBeGreaterThan(20);
-  expect(doc.querySelectorAll("#catalogue tbody tr").length).toBe(15);
+  expect(doc.querySelectorAll("#catalogue tbody tr").length).toBe(20);
 });
 
 test("the dependency graph renders nodes and edges", () => {
@@ -217,5 +217,5 @@ test("no component row is missing its identifier", () => {
   for (const row of rows) {
     expect(row.querySelector("code")?.textContent?.trim()).toBeTruthy();
   }
-  expect(rows.length).toBe(15);
+  expect(rows.length).toBe(20);
 });

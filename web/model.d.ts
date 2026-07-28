@@ -33,9 +33,15 @@ export interface Requirement {
 /** Where a component is used, and at which version. */
 export interface Usage {
   env: string;
-  /** Name within that environment. */
+  /** Name within that environment or recipe. */
   as: string;
   version: string;
+  /**
+   * `recipe` covers chains and runtimes referenced while BUILDING an
+   * artifact rather than instantiated in an environment — a runtime is only
+   * ever the former.
+   */
+  source: "environment" | "recipe";
 }
 
 /** How an environment's chain-state artifact is produced and cached. */
@@ -67,7 +73,7 @@ export interface Node {
   id: string;
   /** Which component definition this instantiates. */
   component: string;
-  kind: "relaychain" | "parachain" | "service" | "app" | "job";
+  kind: "relaychain" | "parachain" | "runtime" | "service" | "app" | "job";
   version: string;
   /**
    * True when a `build` artifact's recipe fixes this version, so the
@@ -117,7 +123,7 @@ export interface Environment {
 /** A reusable component definition, version-agnostic. */
 export interface Component {
   name: string;
-  kind: "relaychain" | "parachain" | "service" | "app" | "job";
+  kind: "relaychain" | "parachain" | "runtime" | "service" | "app" | "job";
   description: string;
   owners: string[];
   repo: string;

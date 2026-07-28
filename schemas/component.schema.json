@@ -92,15 +92,16 @@
           "enum": [
             "relaychain",
             "parachain",
+            "runtime",
             "service",
             "app",
             "job"
           ],
-          "description": "relaychain/parachain are spawned by zombienet; service/app/job by env-manager."
+          "description": "relaychain/parachain are the node processes, spawned by zombienet; service/app/job are spawned by env-manager. `runtime` is not a process at all \u2014 it is a wasm blob a chain consumes, kept separate because it is released from a different repository on its own cadence and is the thing an on-chain set_code upgrade replaces."
         },
         "artifact": {
           "type": "object",
-          "description": "How to obtain the component. `image` serves k8s/docker; `binary` serves native; `bundle` serves static web apps. At least one is required. A component with only `binary` cannot be deployed to k8s until an image exists \u2014 validation warns when such a component appears in a k8s-enabled environment.",
+          "description": "How to obtain the component. `image` serves k8s/docker, `binary` serves native, `bundle` serves static web apps, and `wasm` is the whole artifact for a `runtime` component. At least one is required. A component with only `binary` cannot be deployed to k8s until an image exists \u2014 validation warns when such a component appears in a k8s-enabled environment.",
           "anyOf": [
             {
               "required": [
@@ -115,6 +116,11 @@
             {
               "required": [
                 "bundle"
+              ]
+            },
+            {
+              "required": [
+                "wasm"
               ]
             }
           ],
@@ -159,7 +165,7 @@
             },
             "wasm": {
               "type": "string",
-              "description": "Runtime wasm artifact path, for chain components whose runtime is overridden."
+              "description": "Runtime wasm blob. For `kind: runtime` this is the artifact itself; on a chain component it overrides the runtime the artifact came with."
             },
             "extraBinaries": {
               "type": "array",
