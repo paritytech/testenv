@@ -118,7 +118,6 @@ class Environment(TypedDict):
     name: str
     description: str
     purpose: str
-    qaGate: list[str]
     providers: list[str]
     artifact: ArtifactInfo
     upgrade: UpgradeInfo

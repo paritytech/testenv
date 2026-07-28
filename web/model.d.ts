@@ -108,7 +108,6 @@ export interface Environment {
   name: string;
   description: string;
   purpose: string;
-  qaGate: string[];
   providers: string[];
   artifact: ArtifactInfo;
   upgrade: UpgradeInfo;

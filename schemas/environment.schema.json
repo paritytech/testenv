@@ -68,21 +68,6 @@
         },
         "purpose": {
           "type": "string"
-        },
-        "qaGate": {
-          "type": "array",
-          "description": "Which test classes must pass before this environment may be updated. Consumed by the Omni Tester when it decides what to run for a release candidate.",
-          "items": {
-            "enum": [
-              "unit",
-              "pact",
-              "e2e",
-              "upgrade",
-              "stress",
-              "performance",
-              "prior-environment"
-            ]
-          }
         }
       }
     },

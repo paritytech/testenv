@@ -42,7 +42,6 @@ const meta = computed(() => {
     ["cache policy", `${a.policy} · max age ${a.maxAge}`],
     ["providers", current.providers.join(", ") || "—"],
     ["components", String(Object.keys(current.nodes).length)],
-    ["qa gate", current.qaGate.join(", ") || "—"],
     ["update pr", `${current.upgrade.cadence} · ${current.upgrade.enactor}`],
   ];
   if (a.producer === "build" && a.steps.length > 0) {

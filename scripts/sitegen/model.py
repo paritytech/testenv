@@ -166,7 +166,6 @@ def build_environment(env: dict, components: dict, builds: dict) -> Environment:
         "name": env["metadata"]["name"],
         "description": (env["metadata"].get("description") or "").strip(),
         "purpose": env["metadata"].get("purpose", ""),
-        "qaGate": env["metadata"].get("qaGate") or [],
         "providers": (spec.get("defaults") or {}).get("providers") or [],
         "artifact": artifact_summary(env, builds),
         "upgrade": {
