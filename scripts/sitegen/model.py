@@ -40,24 +40,24 @@ def version_ref(spec: dict) -> str:
     return str(v or "—")
 
 
-def recipe_chain_versions(env: dict, recipes: dict) -> dict:
-    """Chain versions a `build` environment inherits from its recipe.
+def build_chain_versions(env: dict, builds: dict) -> dict:
+    """Chain versions a `build` environment inherits from its build spec.
 
-    For `build`, chain components carry no `version:` — the recipe owns it, since
+    For `build`, chain components carry no `version:` — the build spec owns it, since
     the artifact was constructed by those binaries. Keyed by paraId, with `None`
     for the relaychain.
     """
     art = (env.get("spec") or {}).get("artifact") or {}
     if art.get("producer") != "build":
         return {}
-    rspec = (recipes.get(art.get("recipe") or "") or {}).get("spec") or {}
+    rspec = (builds.get(art.get("build") or "") or {}).get("spec") or {}
     out = {None: version_ref(rspec.get("relaychain") or {})}
     for para in rspec.get("parachains") or []:
         out[para.get("paraId")] = version_ref(para)
     return out
 
 
-def artifact_summary(env: dict, recipes: dict) -> ArtifactInfo:
+def artifact_summary(env: dict, builds: dict) -> ArtifactInfo:
     """Producer, caching policy, and a one-line description of the source."""
     art = (env.get("spec") or {}).get("artifact") or {}
     producer = art.get("producer", "?")
@@ -78,9 +78,9 @@ def artifact_summary(env: dict, recipes: dict) -> ArtifactInfo:
             f"+ {len(paras)} parachain(s)"
         )
     else:
-        name = art.get("recipe", "?")
-        out["detail"] = f"recipe: {name}"
-        rspec = (recipes.get(name) or {}).get("spec") or {}
+        name = art.get("build", "?")
+        out["detail"] = f"build: {name}"
+        rspec = (builds.get(name) or {}).get("spec") or {}
         out["steps"] = [s.get("component") for s in (rspec.get("bootstrap") or [])]
         out["hrmp"] = len(rspec.get("hrmpChannels") or [])
     return out
@@ -110,10 +110,10 @@ def requirement_list(specs: list) -> list[Requirement]:
     ]
 
 
-def build_nodes(env: dict, resolved: dict, recipes: dict) -> dict[str, Node]:
+def build_nodes(env: dict, resolved: dict, builds: dict) -> dict[str, Node]:
     """One entry per component instance in this environment."""
     instances = (env.get("spec") or {}).get("components") or {}
-    inherited = recipe_chain_versions(env, recipes)
+    inherited = build_chain_versions(env, builds)
     nodes = {}
 
     for name, comp in resolved.items():
@@ -123,10 +123,10 @@ def build_nodes(env: dict, resolved: dict, recipes: dict) -> dict[str, Node]:
         kind = cspec.get("kind", "?")
         para_id = inst.get("paraId") or (cspec.get("parachain") or {}).get("defaultParaId")
 
-        # Chain versions come from the recipe for a `build` artifact.
+        # Chain versions come from the build spec for a `build` artifact.
         chain_kind = kind in ("relaychain", "parachain")
-        from_recipe = chain_kind and inst.get("version") is None
-        if from_recipe:
+        from_build = chain_kind and inst.get("version") is None
+        if from_build:
             version = inherited.get(None if kind == "relaychain" else para_id, "—")
         else:
             version = version_ref(inst)
@@ -136,7 +136,7 @@ def build_nodes(env: dict, resolved: dict, recipes: dict) -> dict[str, Node]:
             "component": comp["metadata"]["name"],
             "kind": kind,
             "version": version,
-            "fromRecipe": from_recipe,
+            "fromBuild": from_build,
             "hotswap": cspec.get("hotswapMethod") if cspec.get("hotswappable") else None,
             "group": cspec.get("artifactGroup"),
             "paraId": para_id,
@@ -156,7 +156,7 @@ def build_nodes(env: dict, resolved: dict, recipes: dict) -> dict[str, Node]:
     return nodes
 
 
-def build_environment(env: dict, components: dict, recipes: dict) -> Environment:
+def build_environment(env: dict, components: dict, builds: dict) -> Environment:
     spec = env.get("spec") or {}
     instances = spec.get("components") or {}
     resolved = resolve_instances(env, components)
@@ -166,63 +166,60 @@ def build_environment(env: dict, components: dict, recipes: dict) -> Environment
         "name": env["metadata"]["name"],
         "description": (env["metadata"].get("description") or "").strip(),
         "purpose": env["metadata"].get("purpose", ""),
-        "stability": env["metadata"].get("stability", "—"),
-        "cadence": env["metadata"].get("updateCadence", "—"),
         "qaGate": env["metadata"].get("qaGate") or [],
         "providers": (spec.get("defaults") or {}).get("providers") or [],
-        "artifact": artifact_summary(env, recipes),
+        "artifact": artifact_summary(env, builds),
         "upgrade": {
             "cadence": upgrade.get("cadence", "—"),
             "enactor": upgrade.get("enactor", "—"),
             "blockers": upgrade.get("blockers") or [],
-            "applyToRunningInstances": bool(upgrade.get("applyToRunningInstances")),
         },
-        "nodes": build_nodes(env, resolved, recipes),
+        "nodes": build_nodes(env, resolved, builds),
         "edges": build_edges(env, resolved),
     }
 
 
-def recipe_usage(recipes: dict) -> dict[str, list[dict]]:
-    """Components a recipe references while building an artifact.
+def build_usage(builds: dict) -> dict[str, list[dict]]:
+    """Components a build spec references while building an artifact.
 
-    Runtimes and the chains they belong to are named by the recipe, not
+    Runtimes and the chains they belong to are named by the build spec, not
     instantiated in an environment, so without this they would look unused.
     """
     out: dict[str, list[dict]] = defaultdict(list)
 
-    def record(recipe_name: str, role: str, entry: dict) -> None:
+    def record(build_name: str, role: str, entry: dict) -> None:
         name = entry.get("component")
         if not name:
             return
         out[name].append(
             {
-                "env": recipe_name,
+                "env": build_name,
                 "as": role,
                 "version": version_ref(entry),
-                "source": "recipe",
+                "source": "build",
             }
         )
 
-    for recipe_name, recipe in recipes.items():
-        rspec = recipe.get("spec") or {}
+    for build_name, build_spec in builds.items():
+        rspec = build_spec.get("spec") or {}
         relay = rspec.get("relaychain") or {}
-        record(recipe_name, "relaychain", relay)
+        record(build_name, "relaychain", relay)
         if relay.get("runtime"):
-            record(recipe_name, "relaychain runtime", relay["runtime"])
+            record(build_name, "relaychain runtime", relay["runtime"])
         for para in rspec.get("parachains") or []:
             role = f"para {para.get('paraId', '?')}"
-            record(recipe_name, role, para)
+            record(build_name, role, para)
             if para.get("runtime"):
-                record(recipe_name, f"{role} runtime", para["runtime"])
+                record(build_name, f"{role} runtime", para["runtime"])
         for step in rspec.get("bootstrap") or []:
-            record(recipe_name, "bootstrap", step)
+            record(build_name, "bootstrap", step)
     return out
 
 
 def build_catalogue(
-    components: dict, environments: list, recipes: dict
+    components: dict, environments: list, builds: dict
 ) -> list[Component]:
-    """Every component, with the environments and recipes that use it."""
+    """Every component, with the environments and build specs that use it."""
     usage: dict[str, list[dict]] = defaultdict(list)
     for env in environments:
         for name, node in env["nodes"].items():
@@ -234,7 +231,7 @@ def build_catalogue(
                     "source": "environment",
                 }
             )
-    for name, entries in recipe_usage(recipes).items():
+    for name, entries in build_usage(builds).items():
         usage[name].extend(entries)
 
     out = []
@@ -262,13 +259,13 @@ def build_catalogue(
     return out
 
 
-def build_model(components: dict, environments: dict, recipes: dict) -> Model:
+def build_model(components: dict, environments: dict, builds: dict) -> Model:
     """The whole data document. Deterministic: no timestamps, sorted throughout."""
     envs = [
-        build_environment(environments[name], components, recipes)
+        build_environment(environments[name], components, builds)
         for name in sorted(environments)
     ]
     return {
         "environments": envs,
-        "components": build_catalogue(components, envs, recipes),
+        "components": build_catalogue(components, envs, builds),
     }

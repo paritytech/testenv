@@ -41,15 +41,9 @@ const meta = computed(() => {
     ["source", a.detail],
     ["cache policy", `${a.policy} · max age ${a.maxAge}`],
     ["providers", current.providers.join(", ") || "—"],
-    ["stability", current.stability],
-    ["cadence", current.cadence],
     ["components", String(Object.keys(current.nodes).length)],
     ["qa gate", current.qaGate.join(", ") || "—"],
     ["update pr", `${current.upgrade.cadence} · ${current.upgrade.enactor}`],
-    [
-      "in-place updates",
-      current.upgrade.applyToRunningInstances ? "allowed" : "respawn only",
-    ],
   ];
   if (a.producer === "build" && a.steps.length > 0) {
     rows.push([
@@ -157,7 +151,7 @@ function select(name: string): void {
         ,
         <code>environments/</code>
         and
-        <code>recipes/</code>
+        <code>builds/</code>
         .
       </span>
       <span>

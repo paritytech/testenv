@@ -33,15 +33,15 @@ export interface Requirement {
 /** Where a component is used, and at which version. */
 export interface Usage {
   env: string;
-  /** Name within that environment or recipe. */
+  /** Name within that environment or build spec. */
   as: string;
   version: string;
   /**
-   * `recipe` covers chains and runtimes referenced while BUILDING an
-   * artifact rather than instantiated in an environment — a runtime is only
-   * ever the former.
+   * `build` covers chains and runtimes referenced while BUILDING an artifact
+   * rather than instantiated in an environment — a runtime is only ever the
+   * former.
    */
-  source: "environment" | "recipe";
+  source: "environment" | "build";
 }
 
 /** How an environment's chain-state artifact is produced and cached. */
@@ -54,17 +54,19 @@ export interface ArtifactInfo {
   detail: string;
   /** Bootstrap steps; `build` only. */
   steps: string[];
-  /** HRMP channels the recipe opens; `build` only. */
+  /** HRMP channels the build spec opens; `build` only. */
   hrmp: number;
 }
 
-/** Governs the automated env-update pull request, not running instances. */
+/**
+ * Governs the automated env-update pull request, not running instances.
+ * Anything about a running instance is operational and belongs to
+ * env-manager.
+ */
 export interface UpgradeInfo {
   cadence: string;
   enactor: string;
   blockers: string[];
-  /** Policy only; per-component feasibility is `Node.hotswap`. */
-  applyToRunningInstances: boolean;
 }
 
 /** One component instance inside an environment. */
@@ -76,10 +78,10 @@ export interface Node {
   kind: "relaychain" | "parachain" | "runtime" | "service" | "app" | "job";
   version: string;
   /**
-   * True when a `build` artifact's recipe fixes this version, so the
+   * True when a `build` artifact's build spec fixes this version, so the
    * environment does not pin it.
    */
-  fromRecipe: boolean;
+  fromBuild: boolean;
   /** Null when a respawn is required. */
   hotswap: "runtime-upgrade" | "redeploy" | "restart" | "none" | null;
   /** artifactGroup: components that bump together. */
@@ -106,8 +108,6 @@ export interface Environment {
   name: string;
   description: string;
   purpose: string;
-  stability: string;
-  cadence: string;
   qaGate: string[];
   providers: string[];
   artifact: ArtifactInfo;

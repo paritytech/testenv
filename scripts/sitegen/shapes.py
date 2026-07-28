@@ -52,11 +52,11 @@ class Usage(TypedDict):
     """Where a component is used, and at which version."""
 
     env: str
-    as_: Annotated[str, "Name within that environment or recipe."]
+    as_: Annotated[str, "Name within that environment or build spec."]
     version: str
     source: Annotated[
-        Literal["environment", "recipe"],
-        "`recipe` covers chains and runtimes referenced while BUILDING an artifact "
+        Literal["environment", "build"],
+        "`build` covers chains and runtimes referenced while BUILDING an artifact "
         "rather than instantiated in an environment — a runtime is only ever the "
         "former.",
     ]
@@ -70,18 +70,18 @@ class ArtifactInfo(TypedDict):
     maxAge: str
     detail: Annotated[str, "One-line description of the source."]
     steps: Annotated[list[str], "Bootstrap steps; `build` only."]
-    hrmp: Annotated[int, "HRMP channels the recipe opens; `build` only."]
+    hrmp: Annotated[int, "HRMP channels the build spec opens; `build` only."]
 
 
 class UpgradeInfo(TypedDict):
-    """Governs the automated env-update pull request, not running instances."""
+    """Governs the automated env-update pull request, not running instances.
+
+    Anything about a running instance is operational and belongs to env-manager.
+    """
 
     cadence: str
     enactor: str
     blockers: list[str]
-    applyToRunningInstances: Annotated[
-        bool, "Policy only; per-component feasibility is `Node.hotswap`."
-    ]
 
 
 class Node(TypedDict):
@@ -91,9 +91,9 @@ class Node(TypedDict):
     component: Annotated[str, "Which component definition this instantiates."]
     kind: Kind
     version: str
-    fromRecipe: Annotated[
+    fromBuild: Annotated[
         bool,
-        "True when a `build` artifact's recipe fixes this version, so the "
+        "True when a `build` artifact's build spec fixes this version, so the "
         "environment does not pin it.",
     ]
     hotswap: Annotated[Optional[HotswapMethod], "Null when a respawn is required."]
@@ -118,8 +118,6 @@ class Environment(TypedDict):
     name: str
     description: str
     purpose: str
-    stability: str
-    cadence: str
     qaGate: list[str]
     providers: list[str]
     artifact: ArtifactInfo

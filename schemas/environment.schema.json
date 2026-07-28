@@ -69,27 +69,9 @@
         "purpose": {
           "type": "string"
         },
-        "stability": {
-          "enum": [
-            "minimal",
-            "moderate",
-            "stable",
-            "production"
-          ],
-          "description": "Expected stability guarantee. Drives how strict the environment release gate is."
-        },
-        "updateCadence": {
-          "enum": [
-            "nightly",
-            "weekly",
-            "monthly",
-            "manual",
-            "none"
-          ]
-        },
         "qaGate": {
           "type": "array",
-          "description": "Which test classes must pass before this environment may be updated.",
+          "description": "Which test classes must pass before this environment may be updated. Consumed by the Omni Tester when it decides what to run for a release candidate.",
           "items": {
             "enum": [
               "unit",
@@ -133,9 +115,6 @@
         },
         "upgradePolicy": {
           "$ref": "#/$defs/upgradePolicy"
-        },
-        "rollbackPolicy": {
-          "$ref": "#/$defs/rollbackPolicy"
         }
       }
     },
@@ -152,14 +131,14 @@
             "bite",
             "build"
           ],
-          "description": "`bite` derives the artifact from a live network's state via zombie-bite (hours of sync, amortised by the cache). `build` constructs it from genesis by running an ArtifactRecipe's bootstrap steps once, offline. Both emit the same kind of content-addressed artifact."
+          "description": "`bite` derives the artifact from a live network's state via zombie-bite (hours of sync, amortised by the cache). `build` constructs it from genesis by running an ArtifactBuild's bootstrap steps once, offline. Both emit the same kind of content-addressed artifact."
         },
         "source": {
           "$ref": "#/$defs/biteSource"
         },
-        "recipe": {
+        "build": {
           "$ref": "#/$defs/name",
-          "description": "Which recipes/<name>/recipe.yaml to build from. Required when producer == build."
+          "description": "Which builds/<name>/build.yaml to construct the artifact from. Required when producer == build."
         },
         "policy": {
           "enum": [
@@ -214,7 +193,7 @@
           },
           "then": {
             "required": [
-              "recipe"
+              "build"
             ]
           }
         }
@@ -347,7 +326,7 @@
         },
         "version": {
           "$ref": "#/$defs/version",
-          "description": "Which version to run. Ownership depends on the artifact producer, and validation enforces it:\n\n  * `build` \u2014 chain components (relaychain/parachain) MUST NOT set this. The artifact was constructed by those binaries and their versions are part of its key, so the recipe owns them; re-pinning here would either be redundant or contradict the artifact.\n  * `bite` \u2014 chain components MUST set this. The artifact is live-state databases plus chainspecs, and the binary that replays them is a spawn-time choice. Changing it runs a different node version against the same forked state, which is the Upgrade Integration Test.\n\nServices, apps and databases are never baked into the artifact, so they always set it."
+          "description": "Which version to run. Ownership depends on the artifact producer, and validation enforces it:\n\n  * `build` \u2014 chain components (relaychain/parachain) MUST NOT set this. The artifact was constructed by those binaries and their versions are part of its key, so the build spec owns them; re-pinning here would either be redundant or contradict the artifact.\n  * `bite` \u2014 chain components MUST set this. The artifact is live-state databases plus chainspecs, and the binary that replays them is a spawn-time choice. Changing it runs a different node version against the same forked state, which is the Upgrade Integration Test.\n\nServices, apps and databases are never baked into the artifact, so they always set it."
         },
         "replicas": {
           "type": "integer",
@@ -400,7 +379,7 @@
         },
         "expose": {
           "type": "object",
-          "description": "Per-capability public exposure. Only capabilities listed here get a publicUrl / ingress route.",
+          "description": "Per-capability public route. Only capabilities listed here get a publicUrl. Whether TLS is needed is not stated here \u2014 the component's `browserReachable` already says a browser must reach it directly, and how termination happens is an infrastructure concern.",
           "additionalProperties": {
             "type": "object",
             "properties": {
@@ -409,10 +388,6 @@
                 "examples": [
                   "/relay/alice"
                 ]
-              },
-              "tls": {
-                "type": "boolean",
-                "default": true
               }
             }
           }
@@ -500,7 +475,7 @@
     },
     "upgradePolicy": {
       "type": "object",
-      "description": "Governs the automated env-update PULL REQUEST against this file \u2014 not running instances. Per the PRD: once a component's tests pass, automation proposes a version bump PR and the affected owner teams approve it. These three fields describe that loop.",
+      "description": "Governs the automated env-update PULL REQUEST against this file, and nothing at runtime. Per the PRD: once a component's tests pass, automation proposes a version bump and the affected owner teams approve it.\n\nAnything about a RUNNING instance \u2014 whether a change may be applied in place, who may roll back and to what \u2014 is operational, belongs to env-manager, and is deliberately not here.",
       "properties": {
         "cadence": {
           "enum": [
@@ -530,30 +505,6 @@
               "human-approval"
             ]
           }
-        },
-        "applyToRunningInstances": {
-          "type": "boolean",
-          "default": false,
-          "description": "Whether a merged bump may be applied to already-running instances rather than only to future ones. Per-component feasibility is separate: each component declares `hotswappable` and `hotswapMethod`, and a component that is not hotswappable forces a respawn regardless of this flag."
-        }
-      }
-    },
-    "rollbackPolicy": {
-      "type": "object",
-      "properties": {
-        "allowed": {
-          "type": "boolean",
-          "default": true
-        },
-        "method": {
-          "enum": [
-            "reset-db",
-            "forward-upgrade",
-            "respawn-from-artifact"
-          ]
-        },
-        "window": {
-          "$ref": "#/$defs/duration"
         }
       }
     },
