@@ -1,0 +1,79 @@
+name: CI
+
+# One workflow so the deploy can depend on the checks: a job cannot need a job in
+# another workflow, and `pages` publishing without the full gate was the hole this
+# closes.
+#
+# The `check` job runs `just check` rather than its own copy of the commands, so
+# what CI enforces and what `just check` runs locally cannot drift apart.
+#
+# One-time setup: Settings → Pages → Source = "GitHub Actions".
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never cancel a half-finished deploy; queue instead.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+
+      - uses: extractions/setup-just@v3
+
+      # Validation, tests, type check and formatting — see the justfile.
+      - run: just check
+
+      # Not assertions on the numbers: proves the graph stays traversable and
+      # these tools stay wired up as definitions change.
+      - name: Graph and impact tools still run
+        working-directory: scripts
+        run: |
+          ./impact.py paseo-next-v2 relay
+          ./impact.py paseo-next-v2 eth-rpc
+          ./graph.py paseo-next-v2 > /dev/null
+
+      # `just check` already built the page; publish it so deploy need not rebuild.
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to Pages
+    # Cannot run unless every check passed.
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v4
