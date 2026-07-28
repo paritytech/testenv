@@ -1,0 +1,572 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/paritytech/testenv/schemas/environment.schema.json",
+  "title": "testenv Environment",
+  "description": "A pinned composition of components plus the wiring between them. The lockfile of the product stack.",
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "testenv.parity.io/v1alpha1"
+    },
+    "kind": {
+      "const": "Environment"
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/spec"
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+      "examples": [
+        "30s",
+        "24h",
+        "30d"
+      ]
+    },
+    "reference": {
+      "type": "string",
+      "description": "A literal, or a wiring reference: ${<component>.<capability>[.<field>]} or ${instance.<field>}. Validated against the target component's declared `provides` in CI.",
+      "examples": [
+        "${people.rpc.url}",
+        "${relay.chainspec}",
+        "${instance.domain}",
+        "paseo"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "description": {
+          "type": "string"
+        },
+        "owners": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "stability": {
+          "enum": [
+            "minimal",
+            "moderate",
+            "stable",
+            "production"
+          ],
+          "description": "Expected stability guarantee. Drives how strict the environment release gate is."
+        },
+        "updateCadence": {
+          "enum": [
+            "nightly",
+            "weekly",
+            "monthly",
+            "manual",
+            "none"
+          ]
+        },
+        "qaGate": {
+          "type": "array",
+          "description": "Which test classes must pass before this environment may be updated.",
+          "items": {
+            "enum": [
+              "unit",
+              "pact",
+              "e2e",
+              "upgrade",
+              "stress",
+              "performance",
+              "prior-environment"
+            ]
+          }
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "required": [
+        "artifact",
+        "components"
+      ],
+      "properties": {
+        "artifact": {
+          "$ref": "#/$defs/artifact"
+        },
+        "defaults": {
+          "$ref": "#/$defs/defaults"
+        },
+        "components": {
+          "type": "object",
+          "description": "Keys are the component's name WITHIN this environment (the wiring reference target). The `component:` field names the reusable definition. The two differ when one definition is instantiated more than once \u2014 e.g. `identity-db` and `indexer-db` both from `postgres`.",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/instantiation"
+          }
+        },
+        "observability": {
+          "$ref": "#/$defs/observability"
+        },
+        "upgradePolicy": {
+          "$ref": "#/$defs/upgradePolicy"
+        },
+        "rollbackPolicy": {
+          "$ref": "#/$defs/rollbackPolicy"
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "required": [
+        "producer",
+        "policy"
+      ],
+      "description": "Where this environment's chain state comes from \u2014 expressed as which ARTIFACT PRODUCER makes it, not as a spawn-time branch. Spawning is always 'restore an artifact, then wire', regardless of producer, so env-manager has exactly one execution path. Chain topology, HRMP channels, genesis config and bootstrap steps all belong to artifact production and are therefore absent from this file.",
+      "properties": {
+        "producer": {
+          "enum": [
+            "bite",
+            "build"
+          ],
+          "description": "`bite` derives the artifact from a live network's state via zombie-bite (hours of sync, amortised by the cache). `build` constructs it from genesis by running an ArtifactRecipe's bootstrap steps once, offline. Both emit the same kind of content-addressed artifact."
+        },
+        "source": {
+          "$ref": "#/$defs/biteSource"
+        },
+        "recipe": {
+          "$ref": "#/$defs/name",
+          "description": "Which recipes/<name>/recipe.yaml to build from. Required when producer == build."
+        },
+        "policy": {
+          "enum": [
+            "require-cached",
+            "allow-produce",
+            "always-produce"
+          ],
+          "description": "require-cached: fail fast when no usable artifact exists \u2014 correct for interactive callers, who should never be made to wait for a sync. allow-produce: fall back to producing one, accepting the latency. always-produce: never reuse, for validating the producer itself."
+        },
+        "maxAge": {
+          "$ref": "#/$defs/duration",
+          "default": "24h"
+        },
+        "key": {
+          "type": "string",
+          "description": "Pin an exact artifact by key. Set this to reproduce a specific failure bit-for-bit."
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Values the producer captured into the artifact and which components may reference as ${artifact.<path>} \u2014 deployed contract addresses, genesis hashes, funded accounts. This is what makes bite and build interchangeable to consumers: a forked environment inherits DotNS addresses from live state, a built one gets them from its deploy step, and dotli's wiring is identical either way.",
+          "additionalProperties": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "producer": {
+                "const": "bite"
+              }
+            },
+            "required": [
+              "producer"
+            ]
+          },
+          "then": {
+            "required": [
+              "source"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "producer": {
+                "const": "build"
+              }
+            },
+            "required": [
+              "producer"
+            ]
+          },
+          "then": {
+            "required": [
+              "recipe"
+            ]
+          }
+        }
+      ]
+    },
+    "biteSource": {
+      "type": "object",
+      "required": [
+        "relay"
+      ],
+      "description": "The live network to derive state from. Only meaningful when producer == bite.",
+      "properties": {
+        "relay": {
+          "type": "object",
+          "required": [
+            "network"
+          ],
+          "properties": {
+            "network": {
+              "enum": [
+                "polkadot",
+                "kusama",
+                "paseo",
+                "westend"
+              ],
+              "description": "Limited to zombie-bite's supported relay chains. A fifth target needs an upstream patch."
+            },
+            "at": {
+              "oneOf": [
+                {
+                  "const": "latest"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Block height. Prefer this for reproducibility."
+                }
+              ],
+              "default": "latest"
+            },
+            "runtimeOverride": {
+              "type": "string",
+              "description": "Path to a runtime wasm to inject during the bite. The resulting network runs this runtime."
+            },
+            "syncUrl": {
+              "type": "string",
+              "description": "RPC endpoint used for the sync phase."
+            }
+          }
+        },
+        "parachains": {
+          "type": "array",
+          "description": "System chains to include in the fork. Built-in names (asset-hub, coretime, people, bridge-hub, collectives) are handled natively by zombie-bite; anything else \u2014 including the Paseo 'next' chains \u2014 requires paraId + rpc + chainSpec, which map onto zombie-bite's custom%<id>%<rpc>%<spec> form.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "paraId"
+            ],
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "paraId": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rpc": {
+                "type": "string",
+                "description": "Live RPC endpoint to sync this parachain from."
+              },
+              "chainSpec": {
+                "type": "string",
+                "description": "Chainspec path/URL. Required for non-built-in parachains."
+              },
+              "requiredCores": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "runtimeOverride": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "database": {
+          "enum": [
+            "rocksdb",
+            "paritydb"
+          ],
+          "default": "rocksdb"
+        }
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "providers": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "native",
+              "k8s",
+              "docker"
+            ]
+          },
+          "description": "Which placement strategies this environment is expected to work under. CI validates that fixed ports do not make `native` single-instance-only."
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Arguments appended to every chain component in this environment."
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        }
+      }
+    },
+    "instantiation": {
+      "type": "object",
+      "required": [
+        "component"
+      ],
+      "properties": {
+        "component": {
+          "$ref": "#/$defs/name",
+          "description": "Which components/<name>.yaml definition to instantiate."
+        },
+        "version": {
+          "$ref": "#/$defs/version",
+          "description": "Which version to run. Ownership depends on the artifact producer, and validation enforces it:\n\n  * `build` \u2014 chain components (relaychain/parachain) MUST NOT set this. The artifact was constructed by those binaries and their versions are part of its key, so the recipe owns them; re-pinning here would either be redundant or contradict the artifact.\n  * `bite` \u2014 chain components MUST set this. The artifact is live-state databases plus chainspecs, and the binary that replays them is a spawn-time choice. Changing it runs a different node version against the same forked state, which is the Upgrade Integration Test.\n\nServices, apps and databases are never baked into the artifact, so they always set it."
+        },
+        "replicas": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 1,
+          "description": "Rejected if > 1 for a component declaring `scalable: false`."
+        },
+        "wire": {
+          "type": "object",
+          "description": "Binds the component's `requires` entries. Keys MUST match requirement names; values are literals or ${\u2026} references.",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/reference"
+              },
+              {
+                "type": "object",
+                "description": "Structured wiring, for `inject: config` requirements such as an app's network-config document."
+              },
+              {
+                "type": "array"
+              }
+            ]
+          }
+        },
+        "config": {
+          "type": "object",
+          "description": "Overrides the component definition's `config` defaults.",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Replaces the component's default arguments."
+        },
+        "argsAppend": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Appends to the component's default arguments. Prefer this over `args`."
+        },
+        "expose": {
+          "type": "object",
+          "description": "Per-capability public exposure. Only capabilities listed here get a publicUrl / ingress route.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "examples": [
+                  "/relay/alice"
+                ]
+              },
+              "tls": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        },
+        "paraId": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Selects WHICH chain in the artifact this component instance maps to. The artifact defines the topology; this is the lookup key, not a declaration."
+        },
+        "resources": {
+          "$ref": "#/$defs/resources"
+        }
+      }
+    },
+    "version": {
+      "description": "`ref` is human intent; `resolved` is the exact digest/commit that makes this a lockfile. A bare string is shorthand for {ref: <string>}.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "ref"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string",
+              "description": "Tag, branch, or commit as written by a human.",
+              "examples": [
+                "v2.3.0",
+                "master",
+                "stable2503"
+              ]
+            },
+            "resolved": {
+              "type": "string",
+              "description": "Exact image digest or commit hash. Filled in by env-update automation once the component's release gate passes.",
+              "examples": [
+                "sha256:9c1f2e\u2026",
+                "f754905"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "observability": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "prometheus": {
+          "type": "boolean",
+          "default": true
+        },
+        "grafana": {
+          "type": "boolean",
+          "default": true
+        },
+        "logs": {
+          "type": "boolean",
+          "default": true
+        },
+        "retention": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "upgradePolicy": {
+      "type": "object",
+      "description": "Governs the automated env-update PULL REQUEST against this file \u2014 not running instances. Per the PRD: once a component's tests pass, automation proposes a version bump PR and the affected owner teams approve it. These three fields describe that loop.",
+      "properties": {
+        "cadence": {
+          "enum": [
+            "nightly",
+            "weekly",
+            "monthly",
+            "manual",
+            "none"
+          ],
+          "description": "How often automation proposes a version-bump PR."
+        },
+        "enactor": {
+          "enum": [
+            "automated",
+            "manual"
+          ],
+          "default": "manual",
+          "description": "Whether that PR merges automatically or needs a person."
+        },
+        "blockers": {
+          "type": "array",
+          "description": "What must pass before the PR may merge.",
+          "items": {
+            "enum": [
+              "component-release-gate",
+              "environment-release-gate",
+              "human-approval"
+            ]
+          }
+        },
+        "applyToRunningInstances": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether a merged bump may be applied to already-running instances rather than only to future ones. Per-component feasibility is separate: each component declares `hotswappable` and `hotswapMethod`, and a component that is not hotswappable forces a respawn regardless of this flag."
+        }
+      }
+    },
+    "rollbackPolicy": {
+      "type": "object",
+      "properties": {
+        "allowed": {
+          "type": "boolean",
+          "default": true
+        },
+        "method": {
+          "enum": [
+            "reset-db",
+            "forward-upgrade",
+            "respawn-from-artifact"
+          ]
+        },
+        "window": {
+          "$ref": "#/$defs/duration"
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "description": "Requests/limits for the k8s provider; advisory natively.",
+      "properties": {
+        "cpu": {
+          "type": "string",
+          "examples": [
+            "2",
+            "500m"
+          ]
+        },
+        "memory": {
+          "type": "string",
+          "examples": [
+            "4Gi"
+          ]
+        },
+        "storage": {
+          "type": "string",
+          "examples": [
+            "50Gi"
+          ]
+        }
+      }
+    }
+  }
+}

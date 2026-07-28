@@ -1,0 +1,481 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/paritytech/testenv/schemas/component.schema.json",
+  "title": "testenv Component",
+  "description": "A reusable, version-agnostic description of one deployable thing. Versions are pinned by an Environment, never here.",
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "testenv.parity.io/v1alpha1"
+    },
+    "kind": {
+      "const": "Component"
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    },
+    "spec": {
+      "$ref": "#/$defs/spec"
+    }
+  },
+  "$defs": {
+    "componentName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "Lowercase kebab-case. Used as a wiring reference target."
+    },
+    "capabilityName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^[0-9]+(ms|s|m|h)$",
+      "examples": [
+        "500ms",
+        "60s",
+        "10m",
+        "24h"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/componentName"
+        },
+        "description": {
+          "type": "string"
+        },
+        "owners": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "GitHub teams or handles. Drives automated ticket routing on test failure.",
+          "examples": [
+            [
+              "paritytech/sdk-node"
+            ]
+          ]
+        },
+        "repo": {
+          "type": "string",
+          "format": "uri",
+          "description": "Development repository. Required for release-gate and changelog aggregation."
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "required": [
+        "kind",
+        "artifact"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "relaychain",
+            "parachain",
+            "service",
+            "app",
+            "job"
+          ],
+          "description": "relaychain/parachain are spawned by zombienet; service/app/job by env-manager."
+        },
+        "artifact": {
+          "type": "object",
+          "description": "How to obtain the component. `image` serves k8s/docker; `binary` serves native; `bundle` serves static web apps. At least one is required. A component with only `binary` cannot be deployed to k8s until an image exists \u2014 validation warns when such a component appears in a k8s-enabled environment.",
+          "anyOf": [
+            {
+              "required": [
+                "image"
+              ]
+            },
+            {
+              "required": [
+                "binary"
+              ]
+            },
+            {
+              "required": [
+                "bundle"
+              ]
+            }
+          ],
+          "properties": {
+            "image": {
+              "type": "string",
+              "description": "Container image without a tag. The tag/digest comes from the environment's pinned version."
+            },
+            "binary": {
+              "type": "string",
+              "description": "Executable name, resolved from PATH or fetched by env-manager for native spawns."
+            },
+            "command": {
+              "type": "string",
+              "description": "Entrypoint / binary selected inside the image. Required when several components share one image (see `artifactGroup`)."
+            },
+            "bundle": {
+              "type": "object",
+              "description": "A static web bundle rather than a process: built once, then served by a web server. env-manager serves it and its per-instance config document.",
+              "properties": {
+                "build": {
+                  "type": "string",
+                  "description": "Build command producing the output directory.",
+                  "examples": [
+                    "bun run build"
+                  ]
+                },
+                "output": {
+                  "type": "string",
+                  "default": "dist",
+                  "description": "Directory the build emits."
+                },
+                "server": {
+                  "enum": [
+                    "nginx",
+                    "caddy",
+                    "env-manager"
+                  ],
+                  "default": "env-manager"
+                }
+              }
+            },
+            "wasm": {
+              "type": "string",
+              "description": "Runtime wasm artifact path, for chain components whose runtime is overridden."
+            },
+            "extraBinaries": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Additional binaries that must sit alongside the main one for native spawns. polkadot will not start validators without polkadot-execute-worker and polkadot-prepare-worker.",
+              "examples": [
+                [
+                  "polkadot-execute-worker",
+                  "polkadot-prepare-worker"
+                ]
+              ]
+            },
+            "fetch": {
+              "type": "object",
+              "description": "How to fetch the artifact when it is not an image (GitHub release asset, etc).",
+              "properties": {
+                "githubRelease": {
+                  "type": "string",
+                  "examples": [
+                    "paritytech/polkadot-sdk"
+                  ]
+                },
+                "asset": {
+                  "type": "string"
+                },
+                "tagTemplate": {
+                  "type": "string",
+                  "description": "How the environment's `version.ref` maps to the release tag, when it differs from the container tag. polkadot-sdk publishes image tag `stable2606` but release tag `polkadot-stable2606`, so one ref cannot serve both verbatim. `{ref}` is substituted.",
+                  "examples": [
+                    "polkadot-{ref}"
+                  ]
+                },
+                "verify": {
+                  "type": "object",
+                  "description": "Artifact integrity. polkadot-sdk publishes .sha256 and .asc beside every binary, so this is checkable; the PRD asks for per-component artefact hashes.",
+                  "properties": {
+                    "sha256": {
+                      "type": "boolean",
+                      "default": true,
+                      "description": "Fetch <asset>.sha256 and compare."
+                    },
+                    "signature": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Verify the <asset>.asc detached signature."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "relaychain": {
+          "type": "object",
+          "description": "Only valid when kind == relaychain.",
+          "properties": {
+            "defaultChain": {
+              "type": "string",
+              "examples": [
+                "paseo-local"
+              ]
+            }
+          }
+        },
+        "parachain": {
+          "type": "object",
+          "description": "Only valid when kind == parachain.",
+          "properties": {
+            "defaultParaId": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cumulusBased": {
+              "type": "boolean",
+              "default": true
+            },
+            "defaultChain": {
+              "type": "string",
+              "examples": [
+                "asset-hub-local"
+              ]
+            }
+          }
+        },
+        "provides": {
+          "type": "array",
+          "description": "Capabilities this component offers. Declared, not discovered, so wiring references can be validated in CI before anything spawns.",
+          "items": {
+            "$ref": "#/$defs/capability"
+          }
+        },
+        "requires": {
+          "type": "array",
+          "description": "Capabilities this component needs. Abstract here; bound by the environment's `wire:` block.",
+          "items": {
+            "$ref": "#/$defs/requirement"
+          }
+        },
+        "config": {
+          "type": "object",
+          "description": "Non-wired configuration with defaults. Environments may override per instance.",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "health": {
+          "$ref": "#/$defs/health"
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/componentName"
+          },
+          "description": "Ordering-only edges, for constraints that are not data dependencies. Data edges are derived from `wire:` automatically."
+        },
+        "artifactGroup": {
+          "type": "string",
+          "description": "Components sharing one build artifact are one release unit and cannot be versioned independently \u2014 e.g. identity-api, identity-chain-writer and username-indexer are nine binaries in a single image, selected by `command`. Bumping any one bumps all of them, so test-impact analysis must treat the whole group as changed. Validation rejects an environment that pins group members to different versions.",
+          "examples": [
+            "identity-backend"
+          ]
+        },
+        "scalable": {
+          "type": "boolean",
+          "default": true,
+          "description": "false means replicas MUST be 1 for correctness, not capacity \u2014 e.g. a chain writer owning a single nonce lane. Validation enforces this."
+        },
+        "signingAccount": {
+          "type": "boolean",
+          "default": false,
+          "description": "true if this component signs chain extrinsics from a configured account. Validation rejects two such components sharing an account within one environment (nonce-lane collision)."
+        },
+        "bundledWith": {
+          "$ref": "#/$defs/componentName",
+          "description": "Escape hatch: run inside another component instead of standing alone. Costs independent versioning AND test-impact precision. Avoid."
+        },
+        "hotswappable": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether a running instance of this component can take a version change in place, without respawning the environment. The PRD notes this is a per-component property (\"if the component supports it\"), which is why it lives here rather than on the environment."
+        },
+        "hotswapMethod": {
+          "enum": [
+            "runtime-upgrade",
+            "redeploy",
+            "restart",
+            "none"
+          ],
+          "description": "How the in-place change is applied. `runtime-upgrade` is an on-chain set_code (para/relay runtimes). `redeploy` replaces a stateless process. `restart` cycles the process, which for validators/collators means one node at a time to keep the chain live. `none` means a respawn is required."
+        }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "required": [
+        "name",
+        "protocol"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/capabilityName"
+        },
+        "protocol": {
+          "enum": [
+            "ws",
+            "wss",
+            "http",
+            "https",
+            "p2p",
+            "postgres",
+            "ipfs",
+            "artifact",
+            "value"
+          ],
+          "description": "`artifact` is a generated file env-manager stores and serves (e.g. a chainspec). `value` is a string produced at runtime (e.g. a deployed contract address)."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Container/process port. Omit for `artifact` and `value` protocols. On k8s this is the pod port; natively env-manager may remap it to avoid collisions."
+        },
+        "path": {
+          "type": "string",
+          "examples": [
+            "/metrics",
+            "/readyz"
+          ]
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Extra derived fields this capability exposes to wiring references, beyond the defaults for its protocol. A chainspec artifact declares `genesisHash` so consumers can wire ${relay.chainspec.genesisHash}.",
+          "examples": [
+            [
+              "genesisHash"
+            ]
+          ]
+        },
+        "browserReachable": {
+          "type": "boolean",
+          "default": false,
+          "description": "true means a browser must reach it directly, so it needs a public ingress with TLS. Required for light-client bootnodes (WSS/WebRTC)."
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "Either a single-capability requirement (set `capability`) or a structured config document whose leaves may contain references (set `structured: true`).",
+      "anyOf": [
+        {
+          "required": [
+            "capability"
+          ]
+        },
+        {
+          "required": [
+            "structured"
+          ]
+        }
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The binding key used in the environment's `wire:` block. For `inject: env` this is the environment-variable name verbatim."
+        },
+        "capability": {
+          "$ref": "#/$defs/capabilityName",
+          "description": "The capability NAME this requirement must be satisfied by. Validation checks the bound component actually provides it."
+        },
+        "structured": {
+          "type": "boolean",
+          "default": false,
+          "description": "true when the bound value is a document rather than a single endpoint \u2014 e.g. an app's network config, which mixes references to many components with literals. Each leaf reference is still validated individually."
+        },
+        "inject": {
+          "enum": [
+            "env",
+            "arg",
+            "file",
+            "config"
+          ],
+          "default": "env",
+          "description": "How the resolved value reaches the process: environment variable, CLI argument, mounted file, or app config document."
+        },
+        "optional": {
+          "type": "boolean",
+          "default": false
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "description": "How env-manager decides this component is up. An instance is only Running once every component's health check passes.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "http",
+            "tcp",
+            "substrate-rpc",
+            "postgres",
+            "exit-zero",
+            "none"
+          ]
+        },
+        "endpoint": {
+          "$ref": "#/$defs/capabilityName",
+          "description": "Which of this component's `provides` entries to probe."
+        },
+        "path": {
+          "type": "string",
+          "examples": [
+            "/readyz"
+          ]
+        },
+        "timeout": {
+          "$ref": "#/$defs/duration",
+          "default": "60s"
+        },
+        "interval": {
+          "$ref": "#/$defs/duration",
+          "default": "5s"
+        },
+        "checks": {
+          "type": "array",
+          "description": "Additional assertions for kind == substrate-rpc.",
+          "items": {
+            "enum": [
+              "system_health",
+              "block_production",
+              "finality",
+              "peer_count"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
