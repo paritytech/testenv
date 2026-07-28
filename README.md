@@ -179,6 +179,36 @@ cluster reaches it (ingress). They are not interchangeable.
 Since `provides` is declared rather than discovered, every `${…}` reference is
 validated in CI before anything spawns.
 
+## Where dependencies come from
+
+There is no dependency file. The graph is derived, from two places:
+
+**`wire:` blocks in an environment** — every `${producer.capability}` reference
+creates `consumer → producer`. The wiring *is* the dependency, so there is no
+separate graph to keep in sync:
+
+```yaml
+identity-api:
+  wire:
+    PEOPLE_RPC_URL: "${people.rpc.url}"            # identity-api → people
+    DATABASE_URL: "${identity-db.postgres.url}"    # identity-api → identity-db
+```
+
+**A structural rule, written in no file** — every parachain depends on the
+relaychain. Nothing wires them together, but a relay bump plainly affects them, and
+without that edge impact analysis would report that the most expensive change in the
+stack affects nothing.
+
+Both live in one place, [`scripts/_common.py`](scripts/_common.py) `build_edges()`,
+shared by the validator, `just impact` and the explorer so they cannot disagree.
+
+Two things that are *not* edges:
+
+- **`provides` / `requires`** on a component are the capability *contract* — what it
+  offers and needs. A dependency only exists once an environment binds them.
+- **`artifactGroup`** is coupling, not direction: it expands the impact *seed*, which
+  is how bumping `identity-api` also bumps the two binaries sharing its image.
+
 ## Component granularity
 
 `eth-rpc` and `kubo-ipfs` are separate components rather than sub-processes of the
