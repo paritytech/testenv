@@ -12,7 +12,6 @@ relaychain:
     name: paseo_runtime
     version: v20260819.115311
     repo_url: https://github.com/paritytech/preview-net-v1
-    asset_suffix: .wasm
 parachains:
   - chain: asset-hub-local
     para_id: 1500
@@ -27,7 +26,6 @@ parachains:
       name: next_asset_hub_paseo_runtime
       version: v20260819.115311
       repo_url: https://github.com/paritytech/preview-net-v1
-      asset_suffix: .wasm
   - chain: individuality-local
     para_id: 1502
     program:
@@ -40,7 +38,6 @@ parachains:
       name: next_people_paseo_runtime
       version: v20260819.115311
       repo_url: https://github.com/paritytech/preview-net-v1
-      asset_suffix: .wasm
   - chain: bulletin-local
     para_id: 1501
     program:
