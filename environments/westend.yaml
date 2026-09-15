@@ -1,0 +1,15 @@
+name: westend
+version: "0.1.0"
+relaychain:
+  chain: westend
+  program:
+    name: polkadot
+    version: polkadot-stable2606
+    repo_url: github.com/paritytech/polkadot-sdk
+    image: docker.io/parity/polkadot
+    extra_bins: [polkadot-execute-worker, polkadot-prepare-worker]
+  runtime:
+    name: westend_runtime-v1024001
+    version: polkadot-stable2606
+    repo_url: github.com/paritytech/polkadot-sdk
+parachains: []
