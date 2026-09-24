@@ -13,5 +13,5 @@ relaychain:
     - polkadot-prepare-worker
   runtime:
     name: paseo_runtime
-    version: v2.5.2
+    version: v2.5.0-relay
     repo_url: github.com/paseo-network/runtimes
