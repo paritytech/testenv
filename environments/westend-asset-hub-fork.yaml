@@ -1,7 +1,8 @@
 name: westend-asset-hub-fork
 version: 0.1.0
 type:
-  fork: {}
+  fork: 
+    rc_at: 0
 relaychain:
   chain: westend
   program:
