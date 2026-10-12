@@ -6,7 +6,7 @@ relaychain:
   chain: westend
   program:
     name: polkadot
-    version: polkadot-stable2606
+    version: polkadot-stable2609
     repo_url: github.com/paritytech/polkadot-sdk
     image: https://hub.docker.com/r/parity/polkadot
     extra_bins:
