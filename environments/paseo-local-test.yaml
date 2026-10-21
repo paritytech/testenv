@@ -1,11 +1,11 @@
 name: paseo-local-test
-version: 0.1.1
+version: 0.1.2
 type: genesis
 relaychain:
   chain: paseo-local
   program:
     name: polkadot
-    version: polkadot-stable2609-rc2
+    version: polkadot-stable2609
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/polkadot
     extra_bins:
