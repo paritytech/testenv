@@ -145,6 +145,8 @@ satellites:
     name: eth-rpc
     version: polkadot-stable2606-3
     repo_url: github.com/paritytech/polkadot-sdk
+    # The clusters' image allowlist has paritypr/eth-rpc, not parity/eth-rpc.
+    # Its builds are tagged by commit: eb013766 is stable2606-3 plus eight backports.
     image: docker.io/paritypr/eth-rpc
     image_tag: stable2606-eb013766
     extra_args:
@@ -168,6 +170,7 @@ satellites:
     extra_args:
       - -c
       - |
+        set -e
         cat > /container-init.d/peer-bulletin.sh <<'EOF'
         id=$(echo $BULLETIN | sed 's|.*/p2p/||')
         addr=$(echo $BULLETIN | sed 's|/p2p/.*||')
