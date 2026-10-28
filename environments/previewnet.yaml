@@ -4,7 +4,7 @@ relaychain:
   chain: paseo-local
   program:
     name: polkadot
-    version: polkadot-stable2606
+    version: polkadot-stable2606-3
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/polkadot
     extra_bins: [polkadot-execute-worker, polkadot-prepare-worker]
@@ -25,7 +25,7 @@ parachains:
     extra_cores: 2
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2606
+      version: polkadot-stable2606-3
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based"]
@@ -43,7 +43,7 @@ parachains:
         outputs:
           # v1.1.0 deploys no RootGatewayDispatcher, so the controller is the dispatcher.
           dispatcher: { asset: dotns-genesis-addresses.json, from: DotnsPopController }
-      # The TLD the DotNS genesis is built for.
+      # "testnet", the TLD the DotNS genesis is built for.
       - name: network-suffix
         overrides: { networkSuffix: { networkSuffix: [116, 101, 115, 116, 110, 101, 116] } }
       # The dev accounts' revive fallback accounts (H160 ++ 0xEE * 12), and Hardhat's.
@@ -62,7 +62,7 @@ parachains:
     para_id: 1502
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2606
+      version: polkadot-stable2606-3
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based"]
@@ -74,13 +74,14 @@ parachains:
       # Without the collections a registration is accepted and lands nowhere.
       - name: people-collections
         overrides: { people: { createCollection: true }, peopleLite: { createCollection: true } }
+      # "testnet", matching Asset Hub's.
       - name: network-suffix
         overrides: { networkSuffix: { networkSuffix: [116, 101, 115, 116, 110, 101, 116] } }
   - chain: bulletin-local
     para_id: 1501
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2606
+      version: polkadot-stable2606-3
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based", "--ipfs-server"]
@@ -92,7 +93,7 @@ parachains:
     para_id: 1600
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2606
+      version: polkadot-stable2606-3
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based"]
@@ -103,7 +104,7 @@ parachains:
 satellites:
   - kind: script
     name: open-hrmp
-    version: previewnet-environment
+    version: main
     repo_url: github.com/paritytech/testenv
     repo_path: scripts/sudo.sh
     image: docker.io/library/node
@@ -117,7 +118,7 @@ satellites:
     timeout: 600s
   - kind: script
     name: asset-hub-setup
-    version: previewnet-environment
+    version: main
     repo_url: github.com/paritytech/testenv
     repo_path: scripts/sudo.sh
     image: docker.io/library/node
@@ -129,7 +130,7 @@ satellites:
     timeout: 600s
   - kind: script
     name: people-setup
-    version: previewnet-environment
+    version: main
     repo_url: github.com/paritytech/testenv
     repo_path: scripts/sudo.sh
     image: docker.io/library/node
@@ -161,20 +162,20 @@ satellites:
     version: v0.39.0
     repo_url: github.com/ipfs/kubo
     image: docker.io/ipfs/kubo
-    # Replaces the image's entrypoint, so it repeats its init before peering
-    # with Bulletin, which then serves stored content through the gateway.
+    # The image runs /container-init.d hooks before its daemon. This one peers
+    # with Bulletin, so the gateway serves what Bulletin stores.
     command: /bin/sh
     extra_args:
       - -c
       - |
-        ipfs init
-        ipfs config Addresses.API /ip4/0.0.0.0/tcp/5001
-        ipfs config Addresses.Gateway /ip4/0.0.0.0/tcp/8080
-        bulletin={{chain.bulletin-local.p2p}}
-        id=$(echo $bulletin | sed 's|.*/p2p/||')
-        addr=$(echo $bulletin | sed 's|/p2p/.*||')
+        cat > /container-init.d/peer-bulletin.sh <<'EOF'
+        id=$(echo $BULLETIN | sed 's|.*/p2p/||')
+        addr=$(echo $BULLETIN | sed 's|/p2p/.*||')
         ipfs config --json Peering.Peers "[{\"ID\": \"$id\", \"Addrs\": [\"$addr\"]}]"
-        exec ipfs daemon
+        EOF
+        exec /usr/local/bin/start_ipfs daemon --migrate=true
+    env:
+      BULLETIN: "{{chain.bulletin-local.p2p}}"
     ports: { gateway: 8080, api: 5001 }
     ready: { http: /version }
   - kind: program

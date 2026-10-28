@@ -5,8 +5,7 @@
 # `dot` takes them: "Hrmp.force_open_hrmp_channel 1502 1500 8 1048576".
 set -eu
 
-DOT_HOME=$(mktemp -d)
-export DOT_HOME DOT_NO_UPDATE_CHECK=1
+export DOT_NO_UPDATE_CHECK=1
 dot() { npx -y polkadot-cli@1.25.0 "$@"; }
 
 dot chain add target --rpc "$RPC" >/dev/null
