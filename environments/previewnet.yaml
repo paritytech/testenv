@@ -194,6 +194,29 @@ satellites:
       POSTGRES_HOST_AUTH_METHOD: trust
     ports: { postgres: 5432 }
   - kind: program
+    name: eturnal
+    version: 1.12.3
+    repo_url: github.com/processone/eturnal
+    image: ghcr.io/processone/eturnal
+    # The relay address is the pod's: the image would otherwise look up a public one over STUN,
+    # which in a cluster is the egress NAT. Pod IPs are private, which eturnal blocks as peers by default.
+    command: /bin/sh
+    extra_args:
+      - -c
+      - |
+        cat > /tmp/eturnal.yml <<'EOF'
+        eturnal:
+          realm: testenv.local
+          log_dir: stdout
+          whitelist_peers: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]
+        EOF
+        ETURNAL_ETC_DIR=/tmp ETURNAL_RELAY_IPV4_ADDR=$(hostname -i) exec eturnalctl foreground
+    env:
+      STUN_SERVICE: "false"
+      # DUB signs credentials with the decoded TURN_SECRET, which is this text.
+      ETURNAL_SECRET: "{{secret.turn}}"
+    ports: { turn: 3478 }
+  - kind: program
     name: dub
     version: v0.8.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
@@ -211,14 +234,14 @@ satellites:
       # DUB's published dev pair: the public key cannot be derived from a generated secret.
       JWT_ED25519_SECRET: "0x0101010101010101010101010101010101010101010101010101010101010101"
       JWT_ED25519_PUBLIC_KEY: "0x8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
-      # turn-api will not start without a TURN config, though no relay runs.
       TURN_PROVIDER: coturn
       TURN_REALM: testenv.local
-      TURN_SECRET: "{{secret.turn}}"
-      ICE_SERVERS: turn:127.0.0.1:3478?transport=udp
+      TURN_SECRET: "{{secret.turn.base64}}"
+      # The relay's Service exposes TCP only.
+      ICE_SERVERS: turn:{{satellite.eturnal.turn}}?transport=tcp
     ports: { http: 8080 }
     ready: { http: /readyz }
-    depends_on: [dub-db]
+    depends_on: [dub-db, eturnal]
   - kind: program
     name: dub-chain-writer
     version: v0.8.0
@@ -251,4 +274,4 @@ satellites:
       INVITER_SIGNER_SURI: //Bob
     depends_on: [dub, people-setup]
 secrets:
-  turn: { bytes: 32, format: base64 }
+  turn: { bytes: 24, format: hex }
