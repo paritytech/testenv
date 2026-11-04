@@ -21,6 +21,7 @@ relaychain:
       append: true
 parachains:
   - chain: asset-hub-local
+    role: AssetHub
     para_id: 1500
     extra_cores: 2
     program:
@@ -43,9 +44,18 @@ parachains:
         outputs:
           # v1.1.0 deploys no RootGatewayDispatcher, so the controller is the dispatcher.
           dispatcher: { asset: dotns-genesis-addresses.json, from: DotnsPopController }
+          tld: { from: tld }
+          multicall3: { asset: dotns-genesis-addresses.json, from: Multicall3 }
       # "testnet", the TLD the DotNS genesis is built for.
       - name: network-suffix
         overrides: { networkSuffix: { networkSuffix: [116, 101, 115, 116, 110, 101, 116] } }
+      # The payment asset, XTRNL with 6 decimals, minted in full to Alice as individuality's setup does.
+      - name: payment-asset
+        to: assets
+        overrides:
+          assets: [[50000413, 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY, true, 1]]
+          metadata: [[50000413, [88, 84, 82, 78, 76], [88, 84, 82, 78, 76], 6]]
+          accounts: [[50000413, 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY, 21000000000000]]
       # The dev accounts' revive fallback accounts (H160 ++ 0xEE * 12), and Hardhat's.
       - name: evm-dev-accounts
         overrides:
@@ -59,13 +69,14 @@ parachains:
         to: balances.balances
         append: true
   - chain: individuality-local
+    role: People
     para_id: 1502
     program:
       name: polkadot-omni-node
       version: polkadot-stable2609
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
-      extra_args: ["--authoring=slot-based"]
+      extra_args: ["--authoring=slot-based", "--enable-statement-store"]
     runtime:
       name: next_people_paseo_runtime
       version: v0.3.4
@@ -77,7 +88,26 @@ parachains:
       # "testnet", matching Asset Hub's.
       - name: network-suffix
         overrides: { networkSuffix: { networkSuffix: [116, 101, 115, 116, 110, 101, 116] } }
+      # Asset Hub's payment asset as a foreign asset. Coinage's pallet account (PalletId "coinage ")
+      # holds its minimum balance, which creating a Coinage instance requires.
+      - name: payment-asset
+        to: assets
+        overrides:
+          assets:
+            - - &payment-asset { parents: 1, interior: { X3: [{ Parachain: 1500 }, { PalletInstance: 50 }, { GeneralIndex: 50000413 }] } }
+              - 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY
+              - true
+              - 1
+          metadata: [[*payment-asset, [88, 84, 82, 78, 76], [88, 84, 82, 78, 76], 6]]
+          accounts: [[*payment-asset, 5EYCAe5g8C6kAUYX677SaMkVfrKGcQBS4EddAHgrLDsPvGqu, 1]]
+      # zombienet gives every account above a native balance of its asset amount unless it has
+      # one, and 1 is below the existential deposit.
+      - name: coinage-account-balance
+        overrides: [[5EYCAe5g8C6kAUYX677SaMkVfrKGcQBS4EddAHgrLDsPvGqu, 1000000000000]]
+        to: balances.balances
+        append: true
   - chain: bulletin-local
+    role: Bulletin
     para_id: 1501
     program:
       name: polkadot-omni-node
@@ -90,6 +120,7 @@ parachains:
       version: v0.0.26-paseo
       repo_url: https://github.com/paritytech/polkadot-bulletin-chain
   - chain: web3-storage-local
+    role: Web3Storage
     para_id: 1600
     program:
       name: polkadot-omni-node
@@ -101,6 +132,15 @@ parachains:
       name: storage_paseo_runtime
       version: v0.4.1-paseo
       repo_url: https://github.com/paritytech/web3-storage
+stack:
+  network: paseo
+  name: Previewnet
+  tld: "{{output.asset-hub-local.dotns.tld}}"
+  assets:
+    - { role: payment, chain: AssetHub, pallet: Assets, id: 50000413 }
+  coinage: { chain: People, instance: 0 }
+  dotns:
+    multicall3: "{{output.asset-hub-local.dotns.multicall3}}"
 satellites:
   - kind: script
     name: open-hrmp
@@ -140,6 +180,8 @@ satellites:
       - PeopleLite.increase_attestation_allowance 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY 1000
       - ProofOfInk.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
       - Game.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
+      # Instance 0, over the payment asset and its balance from People's genesis.
+      - 'Coinage.create_sufficient_instance {"parents":1,"interior":{"type":"X3","value":[{"type":"Parachain","value":1500},{"type":"PalletInstance","value":50},{"type":"GeneralIndex","value":"50000413"}]}} 10000'
     timeout: 600s
   - kind: program
     name: eth-rpc
