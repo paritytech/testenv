@@ -1,0 +1,16 @@
+name: Validate environments
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - run: pipx run check-jsonschema==0.36.2 --schemafile schema/environment.schema.json environments/*.y*ml
