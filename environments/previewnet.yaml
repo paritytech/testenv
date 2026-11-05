@@ -49,7 +49,7 @@ parachains:
       # "testnet", the TLD the DotNS genesis is built for.
       - name: network-suffix
         overrides: { networkSuffix: { networkSuffix: [116, 101, 115, 116, 110, 101, 116] } }
-      # The payment asset, XTRNL with 6 decimals, minted in full to Alice as individuality's setup does.
+      # The payment asset, XTRNL with 6 decimals, its full supply minted to its owner Alice.
       - name: payment-asset
         to: assets
         overrides:
@@ -89,7 +89,7 @@ parachains:
       - name: network-suffix
         overrides: { networkSuffix: { networkSuffix: [116, 101, 115, 116, 110, 101, 116] } }
       # Asset Hub's payment asset as a foreign asset. Coinage's pallet account (PalletId "coinage ")
-      # holds its minimum balance, which creating a Coinage instance requires.
+      # gets its minimum balance, which creating a Coinage instance requires.
       - name: payment-asset
         to: assets
         overrides:
@@ -100,8 +100,8 @@ parachains:
               - 1
           metadata: [[*payment-asset, [88, 84, 82, 78, 76], [88, 84, 82, 78, 76], 6]]
           accounts: [[*payment-asset, 5EYCAe5g8C6kAUYX677SaMkVfrKGcQBS4EddAHgrLDsPvGqu, 1]]
-      # zombienet gives every account above a native balance of its asset amount unless it has
-      # one, and 1 is below the existential deposit.
+      # zombienet funds each account above natively with its asset amount unless it already has a
+      # balance, and 1 is below the existential deposit, so People's genesis would fail to build.
       - name: coinage-account-balance
         overrides: [[5EYCAe5g8C6kAUYX677SaMkVfrKGcQBS4EddAHgrLDsPvGqu, 1000000000000]]
         to: balances.balances
@@ -132,6 +132,8 @@ parachains:
       name: storage_paseo_runtime
       version: v0.4.1-paseo
       repo_url: https://github.com/paritytech/web3-storage
+# Descriptor fields beyond the chains' roles. Hosts and tools read the Trinity stack descriptor to
+# find this network: https://github.com/paritytech/trinity-user-agents/blob/main/docs/rfcs/trinity-stack-descriptor.md
 stack:
   network: paseo
   name: Previewnet
@@ -180,7 +182,8 @@ satellites:
       - PeopleLite.increase_attestation_allowance 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY 1000
       - ProofOfInk.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
       - Game.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
-      # Instance 0, over the payment asset and its balance from People's genesis.
+      # Instance 0 over the payment asset; a coin of denomination 0 is worth 10000 units (0.01 XTRNL),
+      # as in individuality's setup.
       - 'Coinage.create_sufficient_instance {"parents":1,"interior":{"type":"X3","value":[{"type":"Parachain","value":1500},{"type":"PalletInstance","value":50},{"type":"GeneralIndex","value":"50000413"}]}} 10000'
     timeout: 600s
   - kind: program
