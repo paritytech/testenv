@@ -1,0 +1,718 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/paritytech/testenv-manager/schema/environment.schema.json",
+  "title": "Environment declaration",
+  "description": "A test-network environment as authored in the configuration repository. Describes *what software the environment is made of* — chains, and the programs and runtimes they run — and nothing about how it is run. Node counts, ports, and file paths are derived downstream and must not appear here.\n\nThis schema is intentionally stricter than the Rust deserializer: `additionalProperties` is false everywhere, so a misspelled key is rejected at ingestion instead of being silently dropped.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "relaychain"],
+  "properties": {
+    "name": {
+      "$ref": "#/$defs/environmentName",
+      "description": "Environment id. Also the file stem in the configuration repository, hence the restricted character set."
+    },
+    "version": {
+      "type": "string",
+      "default": "",
+      "description": "Environment-level version. Free-form, and deliberately distinct from any artifact's release tag: it versions the *environment* — this set of chains, at these settings — not the software it runs.",
+      "examples": ["2.0.0"]
+    },
+    "type": {
+      "$ref": "#/$defs/envType",
+      "default": "genesis",
+      "description": "How the environment obtains its initial state. Omit for a fresh genesis."
+    },
+    "relaychain": {
+      "$ref": "#/$defs/relaychain",
+      "description": "The relay chain. Every environment has exactly one."
+    },
+    "parachains": {
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/$defs/parachain" },
+      "description": "Parachains connected to the relay chain. The number of entries determines how many validators and collators the environment runs, so adding one changes the derived topology.",
+      "$comment": "Uniqueness of para_id, and of chain names across the relay chain and the parachains (tokens address a chain by name), cannot be expressed in JSON Schema; Environment::validate enforces both."
+    },
+    "satellites": {
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/$defs/satellite" },
+      "description": "Things that run alongside the network rather than being part of it, each from a container image. A `script` runs once its dependencies are met and exits; a `program` runs for the network's lifetime. Both are emitted as zombienet custom processes, a `script` as a one-shot.",
+      "$comment": "Enforced by Environment::validate, not here: satellite names unique across both kinds; `depends_on` naming only satellites declared earlier; every `{{...}}` token in `args`/`extra_args`/`env` naming a declared chain, secret, port or patch output, and a satellite reachable through `depends_on`; a `{{secret.<name>}}` being the whole value of an `env` entry; no `balance = <digits>` in `args`/`extra_args`/`env`; `.external` rejected until testenv-manager#112; port numbers unique per satellite, and a port name containing a letter and no misplaced `-`."
+    },
+    "secrets": {
+      "type": "object",
+      "default": {},
+      "additionalProperties": false,
+      "propertyNames": { "not": { "const": "external" }, "$comment": "`external` is the suffix of a token." },
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9_-]{0,245}$": { "$ref": "#/$defs/secret" }
+      },
+      "description": "Secrets generated afresh for every instance, by name. Only the shape is declared, never a value: a satellite reads one through `{{secret.<name>}}`, or base64-encoded through `{{secret.<name>.base64}}`. The name, and the name with `.base64` appended, must be usable as a kubernetes Secret key, and the name as a token segment, hence no `.` and at most 246 characters.",
+      "examples": [{ "jwt_key": { "bytes": 32, "format": "hex" } }]
+    }
+  },
+
+  "if": {
+    "properties": { "type": { "const": "genesis" } }
+  },
+  "then": {
+    "properties": {
+      "relaychain": { "required": ["runtime"] },
+      "parachains": { "items": { "required": ["runtime"] } }
+    }
+  },
+  "$comment": "A genesis environment (`type: genesis`, or no `type` at all) is built from its runtimes, so every chain must declare one. A fork may leave a chain's runtime out, to keep the one the live chain runs.",
+
+  "$defs": {
+    "envType": {
+      "description": "Genesis, or a fork of the live network taken with `zombie-bite`. Which network is forked comes from the relay chain's `chain`, so a fork only says *when*.",
+      "oneOf": [
+        {
+          "const": "genesis",
+          "description": "Start every chain from a fresh genesis built from the declared runtimes. The default."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fork"],
+          "description": "Fork the live network, at a relay-chain block or wherever it is now. The relay chain must be polkadot, kusama, paseo or westend, and every parachain one of its system parachains, named <kind>-<relay> (asset-hub, collectives, bridge-hub, people, coretime) under zombie-bite's para id for it. Those rules span fields, so the Rust validator enforces them, not this schema.",
+          "properties": {
+            "fork": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "rc_at": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4294967295,
+                  "description": "Relay-chain block number to fork at. Optional: without it the fork is taken wherever the live chain is when the instance is spawned, which is convenient but not reproducible, since two spawns of the same environment fork different state. At most 2^32 - 1, the largest block zombie-bite can fork at.",
+                  "examples": [27000000]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+
+    "absolutePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^/",
+      "allOf": [{ "$ref": "#/$defs/literal" }],
+      "description": "An absolute path on the spawning host. Relative paths are rejected: they would resolve against whatever directory the spawner runs in — or, once written into a generated zombienet TOML, against that file's directory — so the environment would stop meaning the same thing in two places.",
+      "examples": ["/usr/local/bin/polkadot"]
+    },
+
+    "environmentName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "Must be usable as a filename and a URL path segment."
+    },
+
+    "chainName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^\\S+$",
+      "description": "Chain-spec identity, e.g. \"westend\" or \"asset-hub-westend\". Passed to the spawner verbatim, so it must match a chain the program actually knows.",
+      "examples": ["westend", "rococo-local", "asset-hub-westend"]
+    },
+
+    "releaseTag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "allOf": [
+        { "$ref": "#/$defs/literal" },
+        { "pattern": "^\\S+$" }
+      ],
+      "description": "A release tag, not a SemVer. For a chain program this is also the container image tag, so the image and the binary inside it can never disagree about which release they are; a satellite may override the tag with `image_tag`.",
+      "examples": ["polkadot-stable2606"]
+    },
+
+    "repoUrl": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(https?://)?[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/[A-Za-z0-9._/-]+$",
+      "allOf": [{ "$ref": "#/$defs/literal" }],
+      "description": "Repository the artifact is built or released from. The scheme is optional and is normalized to https during resolution.",
+      "examples": ["github.com/paritytech/polkadot-sdk"]
+    },
+
+    "noEnvPlaceholder": {
+      "not": { "pattern": "\\$\\{" },
+      "$comment": "Zombienet performs environment-variable substitution over the raw text of the network definition it reads, so a `${...}` reaching the generated TOML would be silently rewritten."
+    },
+
+    "literal": {
+      "allOf": [
+        { "$ref": "#/$defs/noEnvPlaceholder" },
+        { "not": { "pattern": "\\{\\{" } }
+      ],
+      "$comment": "A value that reaches the network definition as written: `{{...}}` is a token in arguments and env only, so one here would pass through literally."
+    },
+
+    "argument": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "allOf": [{ "$ref": "#/$defs/noEnvPlaceholder" }],
+      "description": "One argument: not blank, and no `${`. Whether it may carry `{{...}}` tokens is up to its owner."
+    },
+
+    "imageRepository": {
+      "type": "string",
+      "minLength": 1,
+      "allOf": [
+        { "$ref": "#/$defs/literal" },
+        {
+          "not": { "pattern": ":[^/]*$" },
+          "$comment": "Rejects a trailing :tag while tolerating a registry port (localhost:5000/x/y) and a URL scheme, both of which have a `/` after the colon."
+        }
+      ],
+      "description": "Container image repository, WITHOUT a tag. The tag is the sibling `version`, unless `image_tag` overrides it on a satellite. Accepts a registry reference or a Docker Hub page URL; both normalize to a registry reference during resolution. Omit to take the binary from the host's PATH instead.",
+      "examples": [
+        "docker.io/parity/polkadot",
+        "https://hub.docker.com/r/parity/polkadot",
+        "ghcr.io/paritytech/polkadot"
+      ]
+    },
+
+    "duration": {
+      "description": "Whole seconds, between 1s and 7d (zombienet's longest wait). An integer is seconds; a string is digits followed by `s`, `m` or `h`.",
+      "oneOf": [
+        { "type": "integer", "minimum": 1, "maximum": 604800 },
+        { "type": "string", "pattern": "^[1-9][0-9]*(s|m|h)$" }
+      ],
+      "$comment": "The upper bound on the string form, and a string that overflows 32 bits, are checked in Rust (Seconds).",
+      "examples": [120, "120s", "2m", "1h"]
+    },
+
+    "imageTag": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
+      "allOf": [{ "$ref": "#/$defs/literal" }],
+      "description": "A container image tag, for when it is not the sibling `version`: a project that releases `v0.7.10` and publishes `0.7.10`, or a script whose `version` is a git ref. The image itself still may not carry one.",
+      "examples": ["0.7.10", "22-alpine"]
+    },
+
+    "satelliteName": {
+      "type": "string",
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "A satellite's name: the component id, the zombienet process name and the kubernetes Service name, so lowercase letters, digits and `-`, starting with a letter, not ending with `-`, at most 63 characters. Unique across both kinds.",
+      "examples": ["eth-rpc", "dub-postgres"]
+    },
+
+    "envMap": {
+      "type": "object",
+      "default": {},
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[A-Za-z_][A-Za-z0-9_]*$": {
+          "type": "string",
+          "allOf": [{ "$ref": "#/$defs/noEnvPlaceholder" }]
+        }
+      },
+      "description": "Environment variables, as literal strings. A value may carry `{{...}}` tokens (chain.<chain>.rpc_ws|rpc_http|p2p, satellite.<name>.<port>, port.<name>, output.<chain>.<patch>.<key>, secret.<name>[.base64], workspace), resolved when the instance is planned; it never carries an address or a secret value. A `{{secret.<name>[.base64]}}` is the whole value of an entry, never part of a longer value or an argument.",
+      "$comment": "Token targets are checked by Environment::validate.",
+      "examples": [{ "RPC": "{{chain.asset-hub-local.rpc_ws}}", "JWT": "{{secret.jwt_key}}" }]
+    },
+
+    "portName": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,15}$",
+      "not": { "const": "external" },
+      "description": "A port name: 1 to 15 lowercase letters, digits or `-`, containing a letter, not starting or ending with `-` and without `--` (the kubernetes Service port rule). `external` is reserved: it is the suffix of a token.",
+      "$comment": "The letter and hyphen-placement rules are checked in Rust.",
+      "examples": ["http", "pg", "gateway"]
+    },
+
+    "portMap": {
+      "type": "object",
+      "default": {},
+      "propertyNames": { "$ref": "#/$defs/portName" },
+      "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 65535 },
+      "description": "Ports the program listens on, by name. The name becomes the Service port name and is what `{{satellite.<name>.<port>}}` addresses; `0` means a free port is picked at spawn and handed to the program through `{{port.<name>}}`. Authored order matters: `ready` defaults to the first one.",
+      "$comment": "Non-zero numbers unique per satellite, and the portName rules: Environment::validate.",
+      "examples": [{ "api": 5001, "gateway": 8080, "swarm": 4001 }]
+    },
+
+    "ready": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the spawn tells a program is up, and afterwards its pod's readiness probe: GET `http` on a port (any 2xx passes), or a bare TCP connect (`tcp: true`, the default), every `interval` until it passes or `timeout` runs out. `{}` means TCP on the first port.",
+      "properties": {
+        "http": {
+          "type": "string",
+          "pattern": "^/",
+          "allOf": [{ "$ref": "#/$defs/literal" }],
+          "description": "Path to GET. Exclusive with `tcp`.",
+          "examples": ["/health", "/readyz"]
+        },
+        "tcp": {
+          "type": "boolean",
+          "default": false,
+          "description": "A bare connect passes. `false` is the same as leaving it out."
+        },
+        "port": {
+          "$ref": "#/$defs/portName",
+          "description": "Which of the satellite's `ports` to probe. Defaults to the first declared."
+        },
+        "timeout": {
+          "$ref": "#/$defs/duration",
+          "default": "120s",
+          "description": "How long the initial check may take at spawn."
+        },
+        "interval": {
+          "$ref": "#/$defs/duration",
+          "default": "2s",
+          "description": "Time between attempts."
+        }
+      },
+      "not": {
+        "allOf": [
+          { "required": ["http", "tcp"] },
+          { "properties": { "tcp": { "const": true } } }
+        ],
+        "$comment": "`http` and `tcp: true` together name two probes. Written as a conjunction because `properties` is vacuous when `tcp` is absent, so a bare `not: {required: [http], properties: {tcp: {const: true}}}` would reject every http-only check."
+      },
+      "$comment": "That `port` names one of the satellite's `ports`, and that a satellite with `ready` has ports at all, span fields: Environment::validate."
+    },
+
+    "dependsOn": {
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/$defs/satelliteName" },
+      "uniqueItems": true,
+      "description": "Satellites this one starts after: a program once it passed its `ready` check, a script once it exited 0. Each must be declared before this satellite, which rules out cycles and keeps the file readable top to bottom. A `{{satellite.<name>.<port>}}` token may only name a satellite reachable through this list.",
+      "$comment": "Declared-before and reachability: Environment::validate."
+    },
+
+    "keyPath": {
+      "type": "string",
+      "pattern": "^[^.\\s]+(\\.[^.\\s]+)*$",
+      "allOf": [{ "$ref": "#/$defs/literal" }],
+      "description": "A path of object keys separated by `.`, none empty.",
+      "examples": ["accounts", "balances.balances", "revive.accounts"]
+    },
+
+    "patchOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One value a genesis patch publishes on its component, next to endpoints: `from` alone reads a key of the patch's own file (or the whole file when omitted); `asset` reads another file of the same release instead.",
+      "properties": {
+        "from": { "$ref": "#/$defs/keyPath" },
+        "asset": {
+          "type": "string",
+          "minLength": 1,
+          "allOf": [{ "$ref": "#/$defs/literal" }],
+          "description": "Another file of the patch's release. Only on an `asset` patch."
+        }
+      },
+      "anyOf": [{ "required": ["from"] }, { "required": ["asset"] }],
+      "$comment": "`asset` on an output of an inline patch is rejected by Environment::validate, which sees the patch."
+    },
+
+    "genesisPatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "description": "Something that shapes a chain's genesis beyond its runtime, deep-merged by zombienet into the runtime genesis: a file of a release (`asset`, with `version` and `repo_url`) or an inline value (`overrides`). Exactly one source. Patches compose in list order, objects merging and a later scalar or list winning; an `append: true` patch adds its list to the list at `to` after every merged patch. Only on a genesis environment.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^.\\s]+$",
+          "allOf": [{ "$ref": "#/$defs/literal" }],
+          "description": "Unique on its chain. The component id's last segment (`.../genesis/<name>`) and what `{{output.<chain>.<patch>.<key>}}` addresses, hence no `.`.",
+          "examples": ["dotns", "people-collections"]
+        },
+        "version": {
+          "$ref": "#/$defs/releaseTag",
+          "description": "Release tag the asset is downloaded from. Only with `asset`."
+        },
+        "repo_url": {
+          "$ref": "#/$defs/repoUrl",
+          "description": "Repository the release is on. Only with `asset`."
+        },
+        "asset": {
+          "type": "string",
+          "minLength": 1,
+          "allOf": [{ "$ref": "#/$defs/literal" }],
+          "description": "File name of the release asset holding the patch.",
+          "examples": ["dotns-genesis-testnet.json"]
+        },
+        "overrides": {
+          "type": ["object", "array"],
+          "description": "The patch written inline: an object to merge, or with `append` a list to add to."
+        },
+        "from": {
+          "$ref": "#/$defs/keyPath",
+          "description": "Key of the asset's file to take. Default: all of it. Only on an `asset` patch."
+        },
+        "to": {
+          "$ref": "#/$defs/keyPath",
+          "description": "Where in the genesis to place it. Default: the root."
+        },
+        "append": {
+          "type": "boolean",
+          "default": false,
+          "description": "Add the list's elements to the list at `to` instead of replacing it. A bare list replaces what the preset put there, which for `balances.balances` would leave the nodes unfunded."
+        },
+        "outputs": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": false,
+          "propertyNames": { "not": { "const": "external" }, "$comment": "`external` is the suffix of a token." },
+          "patternProperties": { "^[^.\\s]+$": { "$ref": "#/$defs/patchOutput" } },
+          "description": "Values published on the component, by name."
+        }
+      },
+      "oneOf": [
+        {
+          "required": ["asset", "version", "repo_url"],
+          "not": { "required": ["overrides"] }
+        },
+        {
+          "required": ["overrides"],
+          "not": {
+            "anyOf": [
+              { "required": ["asset"] },
+              { "required": ["version"] },
+              { "required": ["repo_url"] },
+              { "required": ["from"] }
+            ]
+          }
+        }
+      ],
+      "if": {
+        "properties": { "append": { "const": true } },
+        "required": ["append"]
+      },
+      "then": { "required": ["to"] },
+      "$comment": "Name uniqueness per chain, `append` needing a list value, an append and a bare list on the same `to`, none on a fork, and `overrides` holding no null, no number that is not an `i64` and no `balance = <digits>`: Environment::validate."
+    },
+
+    "secret": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bytes", "format"],
+      "description": "The shape of a generated secret. Values are generated per instance and never served.",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024,
+          "description": "Bytes of randomness."
+        },
+        "format": {
+          "enum": ["hex", "base64"],
+          "description": "How the bytes are written where `{{secret.<name>}}` appears; `{{secret.<name>.base64}}` is that text base64-encoded."
+        }
+      }
+    },
+
+    "program": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "repo_url"],
+      "description": "The node binary a chain's nodes run.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^\\S+$",
+          "description": "Binary name. Whitespace is rejected because the spawner treats this as a command, not a command line — per-node arguments are derived, not authored.",
+          "examples": ["polkadot", "polkadot-parachain"]
+        },
+        "version": { "$ref": "#/$defs/releaseTag" },
+        "repo_url": { "$ref": "#/$defs/repoUrl" },
+        "image": { "$ref": "#/$defs/imageRepository" },
+        "image_url": {
+          "$ref": "#/$defs/imageRepository",
+          "description": "Alias for `image`, accepted for authored files that use this spelling."
+        },
+        "extra_bins": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S+$"
+          },
+          "description": "Additional binaries that must sit alongside the main one. Consumed when provisioning a native binary directory; already present when running from an image.",
+          "examples": [["polkadot-execute-worker", "polkadot-prepare-worker"]]
+        },
+        "extra_args": {
+          "type": "array",
+          "default": [],
+          "items": { "allOf": [{ "$ref": "#/$defs/argument" }, { "$ref": "#/$defs/literal" }] },
+          "description": "Extra CLI arguments applied to EVERY node of this chain. Not templated: a `{{...}}` token is rejected here. Per-node arguments are not authorable: node identity is derived, so there is nothing stable to hang an override on.",
+          "examples": [["-lruntime=debug", "--force-authoring"]]
+        },
+        "local_path": {
+          "$ref": "#/$defs/absolutePath",
+          "description": "Run a locally built binary instead of fetching one. Wins over `image` and the repository — the escape hatch for the `native` backend."
+        }
+      },
+      "not": {
+        "required": ["image", "image_url"],
+        "$comment": "`image` and `image_url` are the same field under two spellings; providing both is a mistake rather than a merge."
+      }
+    },
+
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "repo_url"],
+      "description": "The runtime wasm blob placed in a chain's genesis. `name` and `version` identify the release asset; its file name is discovered, since the same runtime is published under several encodings depending on the repository.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "allOf": [
+            { "$ref": "#/$defs/noEnvPlaceholder" },
+            { "pattern": "^\\S+$" }
+          ],
+          "description": "Release-asset stem: the wasm's file name minus its encoding suffix and \".wasm\" extension. Which encoding a release published (\".wasm\", \".compressed.wasm\", \".compact.compressed.wasm\", ...) is discovered by listing the release, not authored here.",
+          "examples": ["westend_runtime-v1024001"]
+        },
+        "version": { "$ref": "#/$defs/releaseTag" },
+        "repo_url": { "$ref": "#/$defs/repoUrl" },
+        "preset": {
+          "type": "string",
+          "minLength": 1,
+          "allOf": [{ "$ref": "#/$defs/literal" }],
+          "description": "Genesis preset to build the chain spec with.",
+          "examples": ["development", "local_testnet"]
+        },
+        "local_path": {
+          "$ref": "#/$defs/absolutePath",
+          "description": "Use a locally built wasm instead of the release asset. Wins over the repository."
+        }
+      }
+    },
+
+    "satellite": {
+      "description": "Something that runs alongside the network. Discriminated by `kind` rather than by field shape, so a mistake picks no variant instead of the wrong one.",
+      "oneOf": [
+        { "$ref": "#/$defs/satelliteScript" },
+        { "$ref": "#/$defs/satelliteProgram" }
+      ]
+    },
+
+    "satelliteProgram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "image"],
+      "description": "A program that runs alongside the network for its lifetime, from a container image: eth-rpc, kubo, postgres, DUB. Emitted as a zombienet custom process with its env, ports, ready check and dependencies.\n\nNot a chain `program`: it has no `extra_bins` or `local_path` (a container image carries what it needs), its `image` is required, and `repo_url` is provenance only.",
+      "properties": {
+        "kind": { "const": "program" },
+        "name": { "$ref": "#/$defs/satelliteName" },
+        "version": {
+          "$ref": "#/$defs/releaseTag",
+          "description": "Release tag. The image tag unless `image_tag` says otherwise, and what the version picker lists."
+        },
+        "repo_url": {
+          "$ref": "#/$defs/repoUrl",
+          "description": "Repository the release comes from. Optional: an image-only program such as postgres has no release worth pointing at."
+        },
+        "image": {
+          "$ref": "#/$defs/imageRepository",
+          "description": "Container image repository, without a tag. Required: every satellite runs from an image."
+        },
+        "image_tag": { "$ref": "#/$defs/imageTag" },
+        "command": {
+          "type": "string",
+          "pattern": "^\\S+$",
+          "allOf": [{ "$ref": "#/$defs/literal" }],
+          "description": "The program to run, replacing the image's entrypoint. Defaults to `name`. A command, not a command line: arguments go in `extra_args`.",
+          "examples": ["/usr/local/bin/start_ipfs", "docker-entrypoint.sh"]
+        },
+        "extra_args": {
+          "type": "array",
+          "default": [],
+          "items": { "$ref": "#/$defs/argument" },
+          "description": "Arguments passed to the command. May carry `{{...}}` tokens, as `env` values may.",
+          "examples": [["--node-rpc-url", "{{chain.asset-hub-local.rpc_ws}}"]]
+        },
+        "env": { "$ref": "#/$defs/envMap" },
+        "ports": { "$ref": "#/$defs/portMap" },
+        "ready": { "$ref": "#/$defs/ready" },
+        "depends_on": { "$ref": "#/$defs/dependsOn" }
+      }
+    },
+
+    "satelliteScript": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "version", "image", "image_tag"],
+      "description": "A script run once, from a stock container image, after the network and the satellites it depends on are up. Fetched from `repo_url` + `repo_path` at `version`, unless `local_path` overrides it, and injected into a one-shot zombienet custom process. It has no ports.",
+      "properties": {
+        "kind": { "const": "script" },
+        "name": { "$ref": "#/$defs/satelliteName" },
+        "version": {
+          "$ref": "#/$defs/releaseTag",
+          "description": "Git ref the script is fetched at: a tag, or a branch pinned to its commit when the instance is planned. Not the image tag, which is `image_tag`."
+        },
+        "repo_url": { "$ref": "#/$defs/repoUrl" },
+        "repo_path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/].*$",
+          "allOf": [{ "$ref": "#/$defs/literal" }],
+          "description": "Path to the script within the repository, relative to its root. A leading slash is rejected because it would double the separator when joined to the repository URL.",
+          "examples": ["scripts/seed-accounts.sh"]
+        },
+        "local_path": {
+          "$ref": "#/$defs/absolutePath",
+          "description": "Use a local script instead of fetching one. Wins over the repository, and makes `repo_url`/`repo_path` unnecessary."
+        },
+        "image": {
+          "$ref": "#/$defs/imageRepository",
+          "description": "Container image repository the script runs in, without a tag: whichever stock image carries the tool it calls."
+        },
+        "image_tag": {
+          "$ref": "#/$defs/imageTag",
+          "description": "The image tag. Required: a script's `version` is a git ref, so it can never double as the tag."
+        },
+        "args": {
+          "type": "array",
+          "default": [],
+          "items": { "$ref": "#/$defs/argument" },
+          "description": "Arguments passed to the script. May carry `{{...}}` tokens, as `env` values may; `port.<name>` never applies, since a script has no ports."
+        },
+        "env": { "$ref": "#/$defs/envMap" },
+        "timeout": {
+          "$ref": "#/$defs/duration",
+          "default": "120s",
+          "description": "How long the script may run before it is killed and the spawn fails."
+        },
+        "depends_on": { "$ref": "#/$defs/dependsOn" }
+      },
+      "anyOf": [
+        { "required": ["local_path"] },
+        { "required": ["repo_url", "repo_path"] }
+      ],
+      "$comment": "A script needs somewhere to come from: either a local override or a repository plus a path."
+    },
+
+    "relaychain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chain", "program"],
+      "description": "The relay chain. Carries no fork fields: forking is a property of the whole environment, declared once in `type`.",
+      "properties": {
+        "chain": { "$ref": "#/$defs/chainName" },
+        "program": { "$ref": "#/$defs/program" },
+        "runtime": { "$ref": "#/$defs/runtime", "description": "The runtime wasm: what the chain's genesis is built from, or for a fork, what is swapped into the forked state. Required for a genesis environment; a fork may leave it out to keep the runtime the live chain runs." },
+        "genesis_patches": {
+          "type": "array",
+          "default": [],
+          "items": { "$ref": "#/$defs/genesisPatch" },
+          "description": "What shapes the genesis beyond the runtime, applied in order. Only on a genesis environment: a fork's state is the live network's.",
+          "$comment": "None on a fork, name uniqueness: Environment::validate."
+        }
+      }
+    },
+
+    "parachain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chain", "para_id", "program"],
+      "properties": {
+        "chain": { "$ref": "#/$defs/chainName" },
+        "para_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The parachain's registered id on the relay chain. Required: a parachain cannot be given a genesis head or registered without it. Zero is reserved for the relay chain.",
+          "examples": [1000, 1002]
+        },
+        "extra_cores": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "default": 0,
+          "description": "Extra execution cores beyond the one every parachain gets, for elastic scaling. Cores are what the relay chain backs, so each extra one raises the derived validator count — hence the bound. Only valid when parachains are registered in genesis, so an environment with `type: fork` must leave this at zero.",
+          "$comment": "The fork interaction depends on the environment-level `type` and so cannot be expressed here; Environment::validate enforces it.",
+          "examples": [0, 2]
+        },
+        "program": { "$ref": "#/$defs/program" },
+        "runtime": { "$ref": "#/$defs/runtime", "description": "The runtime wasm: what the parachain's genesis is built from, or for a fork, what is swapped into the forked state. Required for a genesis environment; a fork may leave it out to keep the runtime the live parachain runs." },
+        "genesis_patches": {
+          "type": "array",
+          "default": [],
+          "items": { "$ref": "#/$defs/genesisPatch" },
+          "description": "What shapes the genesis beyond the runtime, applied in order. Only on a genesis environment: a fork's state is the live network's.",
+          "$comment": "None on a fork, name uniqueness: Environment::validate."
+        }
+      }
+    }
+  },
+
+  "examples": [
+    {
+      "name": "westend-fork",
+      "type": { "fork": { "rc_at": 27000000 } },
+      "relaychain": {
+        "chain": "westend",
+        "program": {
+          "name": "polkadot",
+          "version": "polkadot-stable2606",
+          "repo_url": "github.com/paritytech/polkadot-sdk",
+          "image_url": "https://hub.docker.com/r/parity/polkadot",
+          "extra_bins": ["polkadot-execute-worker", "polkadot-prepare-worker"],
+          "extra_args": ["-lruntime=debug"]
+        },
+        "runtime": {
+          "name": "westend_runtime-v1024001",
+          "version": "polkadot-stable2606",
+          "repo_url": "github.com/paritytech/polkadot-sdk"
+        }
+      },
+      "parachains": [
+        {
+          "chain": "asset-hub-westend",
+          "para_id": 1000,
+          "program": {
+            "name": "polkadot-parachain",
+            "version": "polkadot-stable2606",
+            "repo_url": "github.com/paritytech/polkadot-sdk",
+            "image_url": "https://hub.docker.com/r/parity/polkadot-parachain"
+          },
+          "runtime": {
+            "name": "asset-hub-westend_runtime-v1024001",
+            "version": "polkadot-stable2606",
+            "repo_url": "github.com/paritytech/polkadot-sdk"
+          }
+        }
+      ],
+      "satellites": [
+        {
+          "kind": "script",
+          "name": "seed-accounts",
+          "version": "polkadot-stable2606",
+          "repo_url": "github.com/paritytech/polkadot-sdk",
+          "repo_path": "scripts/seed-accounts.sh",
+          "image": "docker.io/curlimages/curl",
+          "image_tag": "8.10.1"
+        },
+        {
+          "kind": "program",
+          "name": "tx-generator",
+          "version": "polkadot-stable2606",
+          "repo_url": "github.com/paritytech/polkadot-sdk",
+          "image": "https://hub.docker.com/r/parity/tx-generator",
+          "extra_args": ["--rate=10"]
+        }
+      ]
+    }
+  ]
+}
