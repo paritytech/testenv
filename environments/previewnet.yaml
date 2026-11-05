@@ -53,9 +53,9 @@ parachains:
       - name: payment-asset
         to: assets
         overrides:
-          assets: [[50000413, 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY, true, 1]]
-          metadata: [[50000413, [88, 84, 82, 78, 76], [88, 84, 82, 78, 76], 6]]
-          accounts: [[50000413, 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY, 21000000000000]]
+          assets: [[&payment-asset-id 50000413, 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY, true, 1]]
+          metadata: [[*payment-asset-id, &xtrnl [88, 84, 82, 78, 76], *xtrnl, 6]]
+          accounts: [[*payment-asset-id, 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY, 21000000000000]]
       # The dev accounts' revive fallback accounts (H160 ++ 0xEE * 12), and Hardhat's.
       - name: evm-dev-accounts
         overrides:
@@ -94,11 +94,11 @@ parachains:
         to: assets
         overrides:
           assets:
-            - - &payment-asset { parents: 1, interior: { X3: [{ Parachain: 1500 }, { PalletInstance: 50 }, { GeneralIndex: 50000413 }] } }
+            - - &payment-asset { parents: 1, interior: { X3: [{ Parachain: 1500 }, { PalletInstance: 50 }, { GeneralIndex: *payment-asset-id }] } }
               - 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY
               - true
               - 1
-          metadata: [[*payment-asset, [88, 84, 82, 78, 76], [88, 84, 82, 78, 76], 6]]
+          metadata: [[*payment-asset, *xtrnl, *xtrnl, 6]]
           accounts: [[*payment-asset, 5EYCAe5g8C6kAUYX677SaMkVfrKGcQBS4EddAHgrLDsPvGqu, 1]]
       # zombienet funds each account above natively with its asset amount unless it already has a
       # balance, and 1 is below the existential deposit, so People's genesis would fail to build.
@@ -139,7 +139,7 @@ stack:
   name: Previewnet
   tld: "{{output.asset-hub-local.dotns.tld}}"
   assets:
-    - { role: payment, chain: AssetHub, pallet: Assets, id: 50000413 }
+    - { role: payment, chain: AssetHub, pallet: Assets, id: *payment-asset-id }
   coinage: { chain: People, instance: 0 }
   dotns:
     multicall3: "{{output.asset-hub-local.dotns.multicall3}}"
