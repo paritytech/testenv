@@ -1,0 +1,29 @@
+name: westend-ah-people-fork
+version: 0.1.0
+type:
+  fork: {}
+relaychain:
+  chain: westend
+  program:
+    name: polkadot
+    version: polkadot-stable2609
+    repo_url: github.com/paritytech/polkadot-sdk
+    image: https://hub.docker.com/r/parity/polkadot
+    extra_bins:
+    - polkadot-execute-worker
+    - polkadot-prepare-worker
+parachains:
+- chain: asset-hub-westend
+  para_id: 1000
+  program:
+    name: polkadot-parachain
+    version: polkadot-stable2609
+    repo_url: github.com/paritytech/polkadot-sdk
+    image: https://hub.docker.com/r/parity/polkadot-parachain
+- chain: people-westend
+  para_id: 1004
+  program:
+    name: polkadot-parachain
+    version: polkadot-stable2609
+    repo_url: github.com/paritytech/polkadot-sdk
+    image: https://hub.docker.com/r/parity/polkadot-parachain 
