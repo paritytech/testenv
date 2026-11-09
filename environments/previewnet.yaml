@@ -201,6 +201,7 @@ satellites:
       - --base-path
       - /tmp/eth-rpc
     ports: { rpc: { port: 8545, expose: rpc } }
+    services: { eth-rpc: rpc }
     ready: { http: /health }
   - kind: program
     name: kubo
@@ -225,6 +226,7 @@ satellites:
     ports:
       gateway: { port: 8080, expose: http }
       api: 5001 # api is admin: in-cluster only
+    services: { ipfs-gateway: gateway }
     ready: { http: /version }
   - kind: program
     name: dub-db
@@ -287,6 +289,8 @@ satellites:
       # The relay's Service exposes TCP only.
       ICE_SERVERS: turn:{{satellite.eturnal.turn}}?transport=tcp
     ports: { http: { port: 8080, expose: http } }
+    # Not `turn`: the TURN relay DUB issues credentials for is reachable only in the cluster.
+    services: { dub: http }
     ready: { http: /readyz }
     depends_on: [dub-db, eturnal]
   - kind: program
