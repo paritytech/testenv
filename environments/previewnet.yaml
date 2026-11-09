@@ -155,7 +155,7 @@ satellites:
       - all
       - --base-path
       - /tmp/eth-rpc
-    ports: { rpc: { port: 8545, protocol: rpc, expose: true } }
+    ports: { rpc: { port: 8545, expose: rpc } }
     ready: { http: /health }
   - kind: program
     name: kubo
@@ -177,7 +177,9 @@ satellites:
         exec /usr/local/bin/start_ipfs daemon --migrate=true
     env:
       BULLETIN: "{{chain.bulletin-local.p2p}}"
-    ports: { gateway: { port: 8080, expose: true }, api: 5001 }   # api is admin: in-cluster only
+    ports:
+      gateway: { port: 8080, expose: http }
+      api: 5001 # api is admin: in-cluster only
     ready: { http: /version }
   - kind: program
     name: dub-db
@@ -192,7 +194,7 @@ satellites:
       POSTGRES_USER: identity
       POSTGRES_DB: identity
       POSTGRES_HOST_AUTH_METHOD: trust
-    ports: { postgres: { port: 5432, protocol: tcp } }
+    ports: { postgres: 5432 }
   - kind: program
     name: eturnal
     version: 1.12.3
@@ -215,7 +217,7 @@ satellites:
       STUN_SERVICE: "false"
       # DUB signs credentials with the decoded TURN_SECRET, which is this text.
       ETURNAL_SECRET: "{{secret.turn}}"
-    ports: { turn: { port: 3478, protocol: tcp } }
+    ports: { turn: 3478 }
   - kind: program
     name: dub
     version: v0.8.0
@@ -239,7 +241,7 @@ satellites:
       TURN_SECRET: "{{secret.turn.base64}}"
       # The relay's Service exposes TCP only.
       ICE_SERVERS: turn:{{satellite.eturnal.turn}}?transport=tcp
-    ports: { http: { port: 8080, expose: true } }
+    ports: { http: { port: 8080, expose: http } }
     ready: { http: /readyz }
     depends_on: [dub-db, eturnal]
   - kind: program
