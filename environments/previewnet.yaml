@@ -155,7 +155,7 @@ satellites:
       - all
       - --base-path
       - /tmp/eth-rpc
-    ports: { http: 8545 }
+    ports: { rpc: { port: 8545, expose: rpc } }
     ready: { http: /health }
   - kind: program
     name: kubo
@@ -177,7 +177,9 @@ satellites:
         exec /usr/local/bin/start_ipfs daemon --migrate=true
     env:
       BULLETIN: "{{chain.bulletin-local.p2p}}"
-    ports: { gateway: 8080, api: 5001 }
+    ports:
+      gateway: { port: 8080, expose: http }
+      api: 5001 # api is admin: in-cluster only
     ready: { http: /version }
   - kind: program
     name: dub-db
@@ -239,7 +241,7 @@ satellites:
       TURN_SECRET: "{{secret.turn.base64}}"
       # The relay's Service exposes TCP only.
       ICE_SERVERS: turn:{{satellite.eturnal.turn}}?transport=tcp
-    ports: { http: 8080 }
+    ports: { http: { port: 8080, expose: http } }
     ready: { http: /readyz }
     depends_on: [dub-db, eturnal]
   - kind: program
