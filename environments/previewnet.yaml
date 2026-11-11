@@ -8,7 +8,7 @@ relaychain:
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/polkadot
     extra_bins: [polkadot-execute-worker, polkadot-prepare-worker]
-  # One-minute sessions, so the parachains produce blocks a minute after genesis.
+  # One-minute epochs: the stack's relay light spec waits for the third, two hours into Paseo's.
   runtime:
     name: paseo_fast_runtime
     version: v2.4.4
