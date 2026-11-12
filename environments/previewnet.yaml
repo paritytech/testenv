@@ -242,6 +242,8 @@ satellites:
       POSTGRES_DB: identity
       POSTGRES_HOST_AUTH_METHOD: trust
     ports: { postgres: 5432 }
+    # DUB gives up on Postgres after 5s, so it starts only once the Service routes here.
+    ready: { tcp: true }
   - kind: program
     name: eturnal
     version: 1.12.3
