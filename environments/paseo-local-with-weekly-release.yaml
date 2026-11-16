@@ -1,77 +1,38 @@
-{
-  "name": "paseo-local-with-weekly-release",
-  "version": "0.1.0",
-  "type": "genesis",
-  "stack": {
-    "network": "paseo",
-    "name": "Previewnet",
-    "tld": "{{output.asset-hub-local.dotns.tld}}",
-    "assets": [
-      {
-        "role": "payment",
-        "chain": "AssetHub",
-        "pallet": "Assets",
-        "id": 50000413
-      }
-    ],
-    "coinage": {
-      "chain": "People",
-      "instance": 0
-    },
-    "dotns": {
-      "multicall3": "{{output.asset-hub-local.dotns.multicall3}}"
-    }
-  },
-  "relaychain": {
-    "chain": "paseo-local",
-    "program": {
-      "name": "polkadot",
-      "version": "polkadot-weekly2026w44-rc1",
-      "repo_url": "github.com/paritytech/polkadot-sdk",
-      "image": "docker.io/parity/polkadot",
-      "extra_bins": [
-        "polkadot-execute-worker",
-        "polkadot-prepare-worker"
-      ]
-    },
-    "runtime": {
-      "name": "paseo_fast_runtime",
-      "version": "v2.4.4",
-      "repo_url": "github.com/paseo-network/runtimes"
-    },
-    "genesis_patches": [
-      {
-        "name": "ecc-rfc163",
-        "overrides": [
-          {
-            "EnabledHostFunction": "EccRfc163"
-          }
-        ],
-        "to": "configuration.config.executor_params",
-        "append": true
-      }
-    ]
-  },
-  "parachains": [
-    {
-      "chain": "asset-hub-local",
-      "para_id": 1500,
-      "role": "AssetHub",
-      "extra_cores": 2,
-      "program": {
-        "name": "polkadot-omni-node",
-        "version": "polkadot-stable2609",
-        "repo_url": "github.com/paritytech/polkadot-sdk",
-        "image": "docker.io/parity/polkadot-omni-node",
-        "extra_args": [
-          "--authoring=slot-based"
-        ]
-      },
-      "runtime": {
-        "name": "next_asset_hub_paseo_runtime",
-        "version": "v0.3.4",
-        "repo_url": "github.com/paritytech/individuality-community"
-      },
-    }
-  ]
-}
+name: paseo-local-with-weekly-release
+version: 0.1.0
+type: genesis
+relaychain:
+  chain: paseo-local
+  program:
+    name: polkadot
+    version: polkadot-weekly2026w44-rc1
+    repo_url: github.com/paritytech/polkadot-sdk
+    image: docker.io/paritypr/polkadot-debug
+    extra_bins:
+      - polkadot-execute-worker
+      - polkadot-prepare-worker
+  runtime:
+    name: paseo_fast_runtime
+    version: v2.4.4
+    repo_url: github.com/paseo-network/runtimes
+  genesis_patches:
+    - name: ecc-rfc163
+      overrides:
+        - EnabledHostFunction: EccRfc163
+      to: configuration.config.executor_params
+      append: true
+parachains:
+  - chain: asset-hub-local
+    para_id: 1500
+    extra_cores: 2
+    program:
+      name: polkadot-omni-node
+      version: polkadot-weekly2026w44-rc1
+      repo_url: github.com/paritytech/polkadot-sdk
+      image: docker.io/paritypr/polkadot-omni-node
+      extra_args:
+        - '--authoring=slot-based'
+    runtime:
+      name: next_asset_hub_paseo_runtime
+      version: v0.3.4
+      repo_url: github.com/paritytech/individuality-community
