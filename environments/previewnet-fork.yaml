@@ -72,10 +72,14 @@ satellites:
     image_tag: 22.23.4-alpine
     env: { RPC: "{{chain.paseo-local.rpc_ws}}" }
     args:
+      - Hrmp.force_clean_hrmp 1500 0 1
+      - Hrmp.force_clean_hrmp 1501 0 1
+      - Hrmp.force_clean_hrmp 1502 0 2
       - Hrmp.force_open_hrmp_channel 1502 1500 8 1048576
       - Hrmp.force_open_hrmp_channel 1500 1502 8 1048576
       - Hrmp.force_open_hrmp_channel 1502 1501 8 1048576
       - Hrmp.force_open_hrmp_channel 1501 1502 8 1048576
+      - Hrmp.force_process_hrmp_open 4
     timeout: 600s
   - kind: script
     name: asset-hub-setup
