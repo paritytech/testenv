@@ -15,12 +15,12 @@ parachains:
   - chain: asset-hub-local
     role: AssetHub
     para_id: 1500
+    # No --authoring=slot-based: zombie-bite adds it to paras with more than one core. If we add it here, then we get duplicated args, then an error because of that when spawning
     program:
       name: polkadot-omni-node
       version: polkadot-stable2609
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
-      extra_args: ["--authoring=slot-based"]
   - chain: individuality-local
     role: People
     para_id: 1502
