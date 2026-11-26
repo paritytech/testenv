@@ -25,11 +25,12 @@ parachains:
     role: People
     para_id: 1502
     program:
+    # No --authoring=slot-based for the same reason as in AssetHub
       name: polkadot-omni-node
       version: polkadot-stable2609
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
-      extra_args: ["--authoring=slot-based", "--enable-statement-store"]
+      extra_args: ["--enable-statement-store"]
   - chain: bulletin-local
     role: Bulletin
     para_id: 1501
