@@ -1,0 +1,55 @@
+# A fork of the live Westend, bitten through its Trinity stack descriptor (stack.fork_of).
+# westend-fork also runs Coretime and Collectives, which the descriptor doesn't list.
+name: westend-stack-fork
+version: "0.1.0"
+type:
+  fork: {}
+relaychain:
+  chain: westend
+  program:
+    name: polkadot
+    version: polkadot-stable2609
+    repo_url: github.com/paritytech/polkadot-sdk
+    image: docker.io/parity/polkadot
+    extra_bins: [polkadot-execute-worker, polkadot-prepare-worker]
+parachains:
+  - chain: asset-hub-westend
+    role: AssetHub
+    para_id: 1000
+    program:
+      name: polkadot-parachain
+      version: polkadot-stable2609
+      repo_url: github.com/paritytech/polkadot-sdk
+      image: docker.io/parity/polkadot-parachain
+  - chain: people-westend
+    role: People
+    para_id: 1004
+    program:
+      name: polkadot-parachain
+      version: polkadot-stable2609
+      repo_url: github.com/paritytech/polkadot-sdk
+      image: docker.io/parity/polkadot-parachain
+stack:
+  network: westend
+  name: Westend fork
+  tld: westend
+  fork_of:
+    url: https://stack-westend.parity-testnet.parity.io/.well-known/trinity-stack.json
+satellites:
+  - kind: program
+    name: eth-rpc
+    version: polkadot-stable2609
+    repo_url: github.com/paritytech/polkadot-sdk
+    image: docker.io/parity/eth-rpc
+    image_tag: stable2609
+    extra_args:
+      - --node-rpc-url
+      - "{{chain.asset-hub-westend.rpc_ws}}"
+      - --rpc-external
+      - --rpc-cors
+      - all
+      - --base-path
+      - /tmp/eth-rpc
+    ports: { rpc: { port: 8545, expose: rpc } }
+    services: { eth-rpc: rpc }
+    ready: { http: /health }
