@@ -246,5 +246,33 @@ satellites:
       INVITER_ADDRESS: 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty
       INVITER_SIGNER_SURI: //Bob
     depends_on: [dub, people-setup]
+  - kind: program
+    name: storage-provider
+    # The provider release live previewnet runs: it has to read the Web3 Storage runtime the
+    # fork copies from live. Published only as an x86_64 glibc tarball.
+    version: &provider-version v0.5.2-provider
+    repo_url: github.com/paritytech/web3-storage
+    image: docker.io/library/node
+    image_tag: 22.23.4-bookworm
+    command: /bin/sh
+    # The provider rejects a ws:// RPC that isn't loopback, so node forwards 127.0.0.1:9944 to
+    # the chain. Alice is the provider registered on the fork, with live previewnet's multiaddr
+    # on chain; advertising that multiaddr means the provider doesn't send an update on start.
+    extra_args:
+      - -c
+      - |
+        set -e
+        node -e 'const net = require("net"), rpc = new URL(process.env.CHAIN_RPC); net.createServer((client) => { const upstream = net.connect(rpc.port, rpc.hostname); upstream.on("error", () => client.destroy()); client.on("error", () => upstream.destroy()); client.pipe(upstream).pipe(client); }).listen(9944, "127.0.0.1")' &
+        curl -fsSL "https://github.com/paritytech/web3-storage/releases/download/$VERSION/storage-provider-node-$VERSION-x86_64-unknown-linux-gnu.tar.gz" | tar -xz --strip-components=1 -C /tmp
+        printf '//Alice\n' > /tmp/keyfile && chmod 600 /tmp/keyfile
+        exec /tmp/storage-provider-node --keyfile /tmp/keyfile --storage-path /tmp/provider-data \
+          --chain-rpc ws://127.0.0.1:9944 --bind-addr 0.0.0.0:3333 \
+          --public-multiaddr /dns4/previewnet.substrate.dev/tcp/443/tls/http/http-path/web3-storage-provider
+    env:
+      VERSION: *provider-version
+      CHAIN_RPC: "{{chain.web3-storage-local.rpc_ws}}"
+    ports: { http: { port: 3333, expose: http } }
+    services: { storage-provider: http }
+    ready: { http: /health }
 secrets:
   turn: { bytes: 24, format: hex }
