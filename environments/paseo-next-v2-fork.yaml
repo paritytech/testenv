@@ -39,7 +39,8 @@ parachains:
       version: polkadot-stable2609
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
-      extra_args: ["--authoring=slot-based", "--ipfs-server"]
+      # HOP as live Paseo Next v2's Bulletin collator serves it.
+      extra_args: ["--authoring=slot-based", "--ipfs-server", "--enable-hop", "--hop-retention-secs=3600", "--hop-check-interval=60"]
 # Descriptor fields beyond the chains' roles. Hosts and tools read the Trinity stack descriptor to
 # find this network: https://github.com/paritytech/trinity-user-agents/blob/main/docs/rfcs/trinity-stack-descriptor.md
 stack:
