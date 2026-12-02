@@ -39,7 +39,8 @@ parachains:
       version: polkadot-stable2609
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
-      extra_args: ["--authoring=slot-based", "--ipfs-server"]
+      # HOP as live previewnet serves it; an unacked entry is promoted about 30 minutes after submit.
+      extra_args: ["--authoring=slot-based", "--ipfs-server", "--enable-hop", "--hop-retention-secs=3600", "--hop-promotion-buffer-secs=1800", "--hop-check-interval=60"]
   - chain: web3-storage-local
     role: Web3Storage
     para_id: 1600
