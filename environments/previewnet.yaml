@@ -130,7 +130,7 @@ parachains:
       extra_args: ["--authoring=slot-based"]
     runtime:
       name: storage_paseo_runtime
-      version: v0.4.1-paseo
+      version: v0.5.3-paseo
       repo_url: https://github.com/paritytech/web3-storage
 # Descriptor fields beyond the chains' roles. Hosts and tools read the Trinity stack descriptor to
 # find this network: https://github.com/paritytech/trinity-user-agents/blob/main/docs/rfcs/trinity-stack-descriptor.md
