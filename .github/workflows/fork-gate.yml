@@ -1,0 +1,45 @@
+name: Fork gate
+
+# Runs polkadot-pop-e2e's release gate against this PR's definition of each fork it changes,
+# spawned on the deployed env-manager.
+on:
+  pull_request:
+    paths:
+      - environments/previewnet-fork.yaml
+      - environments/paseo-next-v2-fork.yaml
+      - environments/westend-stack-fork.yaml
+      - .github/workflows/fork-gate.yml
+
+permissions:
+  contents: read
+
+jobs:
+  networks:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      list: ${{ steps.changed.outputs.list }}
+    steps:
+      - id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[].filename')
+          if grep -qxF .github/workflows/fork-gate.yml <<<"$files"; then
+            list=previewnet,paseo-next-v2,westend
+          else
+            list=$(sed -n -E 's#^environments/(previewnet|paseo-next-v2)-fork\.yaml$#\1#p; s#^environments/westend-stack-fork\.yaml$#westend#p' <<<"$files" | paste -sd, -)
+          fi
+          echo "list=$list" | tee -a "$GITHUB_OUTPUT"
+
+  gate:
+    needs: networks
+    uses: paritytech/polkadot-pop-e2e/.github/workflows/release-gate.yml@gate-env-manager
+    with:
+      environment: ${{ needs.networks.outputs.list }}
+      engine: env-manager
+      testenv_ref: ${{ github.event.pull_request.head.sha }}
+      gate_ref: gate-env-manager
+    secrets: inherit
