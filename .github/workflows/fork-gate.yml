@@ -19,23 +19,33 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      list: ${{ steps.changed.outputs.list }}
+      list: ${{ steps.list.outputs.list }}
     steps:
+      # Keys are the networks the gate runs; a change to this workflow runs all of them.
       - id: changed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[].filename')
-          if grep -qxF .github/workflows/fork-gate.yml <<<"$files"; then
-            list=previewnet,paseo-next-v2,westend
-          else
-            list=$(sed -n -E 's#^environments/(previewnet|paseo-next-v2)-fork\.yaml$#\1#p; s#^environments/westend-stack-fork\.yaml$#westend#p' <<<"$files" | paste -sd, -)
-          fi
-          echo "list=$list" | tee -a "$GITHUB_OUTPUT"
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+        with:
+          files_yaml: |
+            previewnet:
+              - environments/previewnet-fork.yaml
+              - .github/workflows/fork-gate.yml
+            paseo-next-v2:
+              - environments/paseo-next-v2-fork.yaml
+              - .github/workflows/fork-gate.yml
+            westend:
+              - environments/westend-stack-fork.yaml
+              - .github/workflows/fork-gate.yml
 
+      - id: list
+        env:
+          KEYS: ${{ steps.changed.outputs.changed_keys }}
+        run: echo "list=$(tr ' ' ',' <<<"$KEYS")" | tee -a "$GITHUB_OUTPUT"
+
+  # Skipped when only a fork file was deleted, and on Dependabot's PRs, whose runs
+  # don't get the Actions secret; the actions it bumps run in `networks` above.
   gate:
     needs: networks
+    if: needs.networks.outputs.list != '' && github.event.pull_request.user.login != 'dependabot[bot]'
     uses: paritytech/polkadot-pop-e2e/.github/workflows/release-gate.yml@gate-env-manager
     with:
       environment: ${{ needs.networks.outputs.list }}
