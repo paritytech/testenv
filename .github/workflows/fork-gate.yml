@@ -42,4 +42,5 @@ jobs:
       engine: env-manager
       testenv_ref: ${{ github.event.pull_request.head.sha }}
       gate_ref: gate-env-manager
-    secrets: inherit
+    secrets:
+      ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
