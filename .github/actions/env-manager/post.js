@@ -3,20 +3,25 @@
 import { envManager } from './api.js';
 import { appendSummary, group, input, run } from './runner.js';
 
+// GitHub ends a cancelled job's remaining steps after 5 minutes, so the logs get 3 of them and the
+// delete runs in the rest.
+const LOG_SECONDS = 180;
+
 run(async () => {
   const id = process.env.STATE_instance_id;
   if (!id) return;
   const api = envManager(input('api_url'), input('api_key'));
+  const deadline = AbortSignal.timeout(LOG_SECONDS * 1000);
 
-  await printEvents(api, id);
-  await printLog(api, id, 'bite');
-  await printComponentLogs(api, id);
+  await printEvents(api, id, deadline);
+  await printLogs(api, id, deadline);
+  if (deadline.aborted) console.log(`::warning::stopped reading the logs of ${id} after ${LOG_SECONDS}s`);
   console.log(await api.delete(id));
 });
 
-async function printEvents(api, id) {
+async function printEvents(api, id, signal) {
   try {
-    const events = await api.events(id);
+    const events = await api.events(id, { signal });
     await group(`Events of ${id}`, () => {
       for (const event of events) console.log(`${event.at} ${event.stage}: ${event.message}`);
     });
@@ -38,29 +43,29 @@ function eventsTable(id, events) {
   ].join('\n');
 }
 
-// Nodes and satellites run in pods; runtimes and genesis patches have no log.
-async function printComponentLogs(api, id) {
-  let components;
+// The bite log, then each node's and satellite's; runtimes and genesis patches have no log.
+// They are read at once and printed in order.
+async function printLogs(api, id, signal) {
+  const components = ['bite'];
   try {
-    components = (await api.get(id)).components ?? [];
+    for (const { component } of (await api.get(id, { signal })).components ?? []) {
+      if (component.includes('/nodes/') || component.startsWith('satellites/')) components.push(component);
+    }
   } catch (error) {
     console.log(`::warning::can't list the components of ${id}: ${error.message}`);
-    return;
   }
-  for (const { component } of components) {
-    if (component.includes('/nodes/') || component.startsWith('satellites/')) {
-      await printLog(api, id, component, '?tail=5000');
-    }
+  const logs = components.map((component) => readLog(api, id, component, signal));
+  for (const [index, component] of components.entries()) {
+    const log = await logs[index];
+    await group(`Log of ${component}`, () => console.log(log));
   }
 }
 
-async function printLog(api, id, component, query) {
-  await group(`Log of ${component}`, async () => {
-    try {
-      const response = await api.log(id, component, query);
-      console.log(response.ok ? response.text : `can't read it (${response.status}): ${response.text}`);
-    } catch (error) {
-      console.log(`can't read it: ${error.message}`);
-    }
-  });
+async function readLog(api, id, component, signal) {
+  try {
+    const response = await api.log(id, component, component === 'bite' ? '' : '?tail=5000', { signal });
+    return response.ok ? response.text : `can't read it (${response.status}): ${response.text}`;
+  } catch (error) {
+    return `can't read it: ${error.message}`;
+  }
 }

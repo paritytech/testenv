@@ -1,6 +1,6 @@
 // A client of env-manager's API (paritytech/testenv-manager).
 import { randomUUID } from 'node:crypto';
-import { sleep } from './runner.js';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 export function envManager(baseUrl, apiKey) {
   const api = `${baseUrl.replace(/\/+$/, '')}/api/v1`;
@@ -8,15 +8,17 @@ export function envManager(baseUrl, apiKey) {
   const owner = `github:${process.env.GITHUB_REPOSITORY ?? 'local'}/${process.env.GITHUB_WORKFLOW ?? ''}#${process.env.GITHUB_RUN_ID ?? '0'}`;
 
   // Retries a request that fails, times out or gets one of these answers; returns the last answer.
+  // `signal` gives up on the request, retries included.
   const retryableStatuses = [429, 500, 502, 503, 504];
-  async function call(method, path, { body, headers = {}, attempts = 3 } = {}) {
+  async function call(method, path, { body, headers = {}, attempts = 3, signal } = {}) {
+    const timeout = () => (signal ? AbortSignal.any([signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000));
     for (let attempt = 1; ; attempt++) {
       try {
         const response = await fetch(api + path, {
           method,
           headers: { 'X-API-Key': apiKey, 'X-EM-Owner': owner, 'Content-Type': 'application/json', ...headers },
           body: body === undefined ? undefined : JSON.stringify(body),
-          signal: AbortSignal.timeout(60_000),
+          signal: timeout(),
         });
         const text = await response.text();
         const retryable = retryableStatuses.includes(response.status);
@@ -24,9 +26,9 @@ export function envManager(baseUrl, apiKey) {
           return { status: response.status, ok: response.ok, text };
         }
       } catch (error) {
-        if (attempt === attempts) throw new Error(`${method} ${api}${path}: ${error.message}`);
+        if (attempt === attempts || signal?.aborted) throw new Error(`${method} ${api}${path}: ${error.message}`);
       }
-      await sleep(Math.min(5 * attempt, 30));
+      await sleep(Math.min(5 * attempt, 30) * 1000, undefined, { signal });
     }
   }
 
@@ -54,10 +56,10 @@ export function envManager(baseUrl, apiKey) {
 
     get: (id, options) => getJson(`/instance/${id}`, options),
 
-    events: (id) => getJson(`/instance/${id}/events`),
+    events: (id, options) => getJson(`/instance/${id}/events`, options),
 
     // One attempt, so a log that can't be read doesn't delay the delete; the caller prints the answer.
-    log: (id, component, query = '') => call('GET', `/instance/${id}/logs/${component}${query}`, { attempts: 1 }),
+    log: (id, component, query, options) => call('GET', `/instance/${id}/logs/${component}${query}`, { ...options, attempts: 1 }),
 
     async delete(id) {
       const response = await call('DELETE', `/instance/${id}`, { body: { retention_mode: 'delete' } });

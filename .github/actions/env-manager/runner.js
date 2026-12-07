@@ -36,10 +36,6 @@ export async function group(title, body) {
   }
 }
 
-export function sleep(seconds) {
-  return new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-}
-
 // Runs the step, turning a thrown error into a failed step with the error's message.
 export async function run(step) {
   try {
