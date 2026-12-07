@@ -18,6 +18,9 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: fork-gate-${{ github.event.pull_request.number }}
+
 jobs:
   networks:
     runs-on: ubuntu-latest
@@ -26,7 +29,7 @@ jobs:
     outputs:
       list: ${{ steps.list.outputs.list }}
     steps:
-      # Keys are the networks the gate runs; a change to `all` runs every network.
+      # Keys are the networks the gate runs; a change to a file under `all` runs every network.
       - id: changed
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
