@@ -9,11 +9,8 @@ on:
       - environments/paseo-next-v2-fork.yaml
       - environments/westend-stack-fork.yaml
       - .github/workflows/fork-gate.yml
-      - .github/workflows/fork-gate-network.yml
-      - .github/workflows/env-manager-start.yml
-      - .github/workflows/env-manager-stop.yml
-      - scripts/env-manager.sh
-      - scripts/overrides.jq
+      - .github/actions/env-manager/**
+      - '!.github/actions/env-manager/*.test.js'
 
 permissions:
   contents: read
@@ -42,11 +39,8 @@ jobs:
               - environments/westend-stack-fork.yaml
             all:
               - .github/workflows/fork-gate.yml
-              - .github/workflows/fork-gate-network.yml
-              - .github/workflows/env-manager-start.yml
-              - .github/workflows/env-manager-stop.yml
-              - scripts/env-manager.sh
-              - scripts/overrides.jq
+              - .github/actions/env-manager/**
+              - '!.github/actions/env-manager/*.test.js'
 
       - id: list
         env:
@@ -66,8 +60,32 @@ jobs:
       fail-fast: false
       matrix:
         network: ${{ fromJSON(needs.networks.outputs.list) }}
-    uses: ./.github/workflows/fork-gate-network.yml
-    with:
-      network: ${{ matrix.network }}
-    secrets:
-      ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
+    runs-on: ubuntu-latest
+    # A fork's bite and spawn take up to two hours.
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - id: fork
+        uses: ./.github/actions/env-manager
+        with:
+          environment: ${{ fromJSON('{"previewnet":"previewnet-fork","paseo-next-v2":"paseo-next-v2-fork","westend":"westend-stack-fork"}')[matrix.network] }}
+          api_key: ${{ secrets.ENV_MANAGER_API_KEY }}
+
+      # Without a stack URL, pop-e2e would test the live network instead of the fork.
+      - name: Check the fork publishes a stack descriptor
+        env:
+          NETWORK: ${{ matrix.network }}
+        run: |
+          if [ -z "${STACK:-}" ]; then
+            echo "::error::the $NETWORK fork doesn't publish a stack descriptor"
+            exit 1
+          fi
+
+      - uses: paritytech/polkadot-pop-e2e/.github/actions/chain-tests@chain-tests-action
+        with:
+          network: ${{ matrix.network }}
+          stack_url: ${{ steps.fork.outputs.stack_url }}

@@ -3,7 +3,7 @@ name: Lint
 on:
   pull_request:
     paths:
-      - .github/workflows/**
+      - .github/**
       - scripts/**
       - environments/**
 
@@ -21,46 +21,11 @@ jobs:
           # rhysd/actionlint 1.7.12
           docker run --rm -v "$PWD:/repo" -w /repo \
             rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
-            -color -ignore 'property "workflow_(repository|sha)" is not defined'
+            -color
 
       - name: shellcheck
         run: shellcheck scripts/*.sh
 
-      - name: Check the env-manager overrides
-        run: |
-          for file in environments/*.yaml; do
-            diff <(scripts/env-manager.sh definition "$file" '{}') <(yq -o=json 'explode(.)' "$file")
-          done
-
-          mapped() {
-            scripts/env-manager.sh definition "environments/$1.yaml" "$2" |
-              jq -e --argjson expected "$4" "$3 == \$expected" > /dev/null ||
-              { echo "::error::$1 with $2 doesn't give $4 at $3"; exit 1; }
-          }
-          mapped previewnet-fork '{"images": {"asset-hub-local": "ghcr.io/paritytech/polkadot-omni-node:pr-123"}}' \
-            '.parachains[] | select(.chain == "asset-hub-local") | .program | {image, version}' \
-            '{"image": "ghcr.io/paritytech/polkadot-omni-node", "version": "pr-123"}'
-          mapped westend-fork '{"runtimes": {"asset-hub-westend": "https://github.com/paritytech/polkadot-sdk/releases/download/polkadot-stable2612/asset_hub_westend_runtime.compact.compressed.wasm"}}' \
-            '.parachains[] | select(.chain == "asset-hub-westend") | .runtime' \
-            '{"repo_url": "github.com/paritytech/polkadot-sdk", "version": "polkadot-stable2612", "name": "asset_hub_westend_runtime"}'
-          mapped previewnet '{"runtimes": {"asset-hub-local": "paritytech/individuality-community@v0.3.6"}}' \
-            '.parachains[] | select(.chain == "asset-hub-local") | .runtime' \
-            '{"repo_url": "github.com/paritytech/individuality-community", "version": "v0.3.6", "name": "next_asset_hub_paseo_runtime"}'
-          mapped previewnet-fork '{"services": {"dub": "docker.io/paritytech/device-uniqueness-backend:v0.9.0-testnet"}}' \
-            '.satellites[] | select(.name == "dub") | {image, image_tag}' \
-            '{"image": "docker.io/paritytech/device-uniqueness-backend", "image_tag": "v0.9.0-testnet"}'
-
-          rejected() {
-            if scripts/env-manager.sh definition "environments/$1.yaml" "$2" > /dev/null 2>&1; then
-              echo "::error::$1 accepted $2"
-              exit 1
-            fi
-          }
-          rejected paseo-local '{"images": {"paseo": "docker.io/parity/polkadot:stable2609"}}'
-          rejected paseo-local '{"images": {"paseo-local": "docker.io/parity/polkadot"}}'
-          rejected paseo-local '{"images": {"paseo-local": "docker.io/parity/polkadot:polkadot-stable2609"}}'
-          rejected paseo-local '{"runtimes": {"paseo-local": "https://example.com/paseo_runtime.wasm"}}'
-          rejected westend-fork '{"runtimes": {"westend": "paritytech/polkadot-sdk@polkadot-stable2609"}}'
-          rejected previewnet-fork '{"services": {"eth": "docker.io/parity/eth-rpc:stable2609"}}'
-          rejected paseo-local '{"image": {}}'
-          rejected paseo-local 'not json'
+      # Also checks that every environment is spawned unchanged without override inputs.
+      - name: env-manager action tests
+        run: node --test .github/actions/env-manager/*.test.js
