@@ -1,0 +1,227 @@
+import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { applyOverrides, OVERRIDE_INPUTS, readDefinition } from './definition.js';
+
+const environments = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../environments');
+
+const releases = {
+  async latestTag(repo) {
+    const latest = { 'paritytech/polkadot-sdk': 'polkadot-stable2612' };
+    if (!latest[repo]) throw new Error(`no latest release of ${repo} in the test`);
+    return latest[repo];
+  },
+  async assetNames(repo, tag) {
+    const assets = {
+      'paseo-network/runtimes@v2.5.5': ['paseo_runtime.compressed.wasm', 'paseo_fast_runtime.compressed.wasm', 'asset-hub-paseo_runtime.compressed.wasm'],
+      'paritytech/individuality-community@v0.3.7': [
+        'next_asset_hub_paseo_runtime.compact.compressed.wasm',
+        'next_people_paseo_runtime.compact.compressed.wasm',
+      ],
+      'paritytech/polkadot-sdk@polkadot-stable2612': [
+        'polkadot',
+        'westend_runtime-v1021000.compact.compressed.wasm',
+        'asset-hub-westend_runtime-v1021000.compact.compressed.wasm',
+        'people-westend_runtime-v1021000.compact.compressed.wasm',
+      ],
+      'paritytech/polkadot-sdk@polkadot-stable2612-1': ['polkadot'],
+    };
+    if (!assets[`${repo}@${tag}`]) throw new Error(`${repo} has no release ${tag} in the test`);
+    return assets[`${repo}@${tag}`];
+  },
+};
+
+function read(environment) {
+  return readDefinition(path.join(environments, `${environment}.yaml`));
+}
+
+function override(environment, overrides) {
+  return applyOverrides(read(environment), overrides, releases);
+}
+
+const parachain = (definition, chain) => definition.parachains.find((para) => para.chain === chain);
+const satellite = (definition, name) => definition.satellites.find((each) => each.name === name);
+
+describe('no override inputs', () => {
+  for (const file of readdirSync(environments).filter((name) => name.endsWith('.yaml'))) {
+    it(`leave ${file} unchanged`, async () => {
+      const definition = readDefinition(path.join(environments, file));
+      const empty = Object.fromEntries(OVERRIDE_INPUTS.map((name) => [name, '']));
+      assert.deepEqual(await applyOverrides(definition, empty, releases), definition);
+    });
+  }
+});
+
+describe('binaries', () => {
+  it('set the release of every chain running the binary on previewnet-fork', async () => {
+    const definition = await override('previewnet-fork', { binary_polkadot_omni_node: 'paritytech/polkadot-sdk@polkadot-stable2612' });
+    for (const para of definition.parachains) {
+      assert.equal(para.program.version, 'polkadot-stable2612');
+      assert.equal(para.program.repo_url, 'github.com/paritytech/polkadot-sdk');
+      assert.equal(para.program.image, 'docker.io/parity/polkadot-omni-node');
+    }
+    assert.equal(definition.relaychain.program.version, 'polkadot-stable2609');
+  });
+
+  it('resolve @latest on westend-stack-fork', async () => {
+    const definition = await override('westend-stack-fork', { binary_polkadot_parachain: 'paritytech/polkadot-sdk@latest' });
+    assert.deepEqual(parachain(definition, 'asset-hub-westend').program, {
+      name: 'polkadot-parachain',
+      version: 'polkadot-stable2612',
+      repo_url: 'github.com/paritytech/polkadot-sdk',
+      image: 'docker.io/parity/polkadot-parachain',
+    });
+    assert.equal(parachain(definition, 'people-westend').program.version, 'polkadot-stable2612');
+  });
+
+  it('set an image on paseo-next-v2-fork', async () => {
+    const definition = await override('paseo-next-v2-fork', { binary_polkadot: 'ghcr.io/paritytech/polkadot:pr-123' });
+    assert.deepEqual(definition.relaychain.program, {
+      name: 'polkadot',
+      version: 'pr-123',
+      repo_url: 'github.com/paritytech/polkadot-sdk',
+      image: 'ghcr.io/paritytech/polkadot',
+      extra_bins: ['polkadot-execute-worker', 'polkadot-prepare-worker'],
+    });
+  });
+
+  it('set a release of another repository on paseo-local', async () => {
+    const definition = await override('paseo-local', { binary_polkadot: 'paritytech/release-automation@polkadot-weekly2026w48-rc1' });
+    assert.equal(definition.relaychain.program.version, 'polkadot-weekly2026w48-rc1');
+    assert.equal(definition.relaychain.program.repo_url, 'github.com/paritytech/release-automation');
+  });
+});
+
+describe('runtimes', () => {
+  it('take the role\'s asset on previewnet-fork', async () => {
+    const definition = await override('previewnet-fork', { runtime_people: 'paritytech/individuality-community@v0.3.7' });
+    assert.deepEqual(parachain(definition, 'individuality-local').runtime, {
+      repo_url: 'github.com/paritytech/individuality-community',
+      version: 'v0.3.7',
+      name: 'next_people_paseo_runtime',
+    });
+    assert.equal(parachain(definition, 'asset-hub-local').runtime, undefined);
+  });
+
+  it('find the asset with the spec version in its name on westend-stack-fork', async () => {
+    const definition = await override('westend-stack-fork', {
+      runtime_relay: 'paritytech/polkadot-sdk@latest',
+      runtime_asset_hub: 'paritytech/polkadot-sdk@polkadot-stable2612',
+    });
+    assert.deepEqual(definition.relaychain.runtime, {
+      repo_url: 'github.com/paritytech/polkadot-sdk',
+      version: 'polkadot-stable2612',
+      name: 'westend_runtime-v1021000',
+    });
+    assert.deepEqual(parachain(definition, 'asset-hub-westend').runtime, {
+      repo_url: 'github.com/paritytech/polkadot-sdk',
+      version: 'polkadot-stable2612',
+      name: 'asset-hub-westend_runtime-v1021000',
+    });
+  });
+
+  it('take paseo_runtime for the relay of paseo-next-v2-fork', async () => {
+    const definition = await override('paseo-next-v2-fork', { runtime_relay: 'paseo-network/runtimes@v2.5.5' });
+    assert.deepEqual(definition.relaychain.runtime, {
+      repo_url: 'github.com/paseo-network/runtimes',
+      version: 'v2.5.5',
+      name: 'paseo_runtime',
+    });
+  });
+
+  it('take a release asset URL on paseo-next-v2-fork', async () => {
+    const definition = await override('paseo-next-v2-fork', {
+      runtime_bulletin: 'https://github.com/paritytech/polkadot-bulletin-chain/releases/download/v0.0.31-paseo/bulletin_paseo_runtime.compact.compressed.wasm',
+    });
+    assert.deepEqual(parachain(definition, 'bulletin-next').runtime, {
+      repo_url: 'github.com/paritytech/polkadot-bulletin-chain',
+      version: 'v0.0.31-paseo',
+      name: 'bulletin_paseo_runtime',
+    });
+  });
+
+  it('keep the asset a chain already takes from the repository on paseo-local', async () => {
+    const definition = await override('paseo-local', { runtime_relay: 'paseo-network/runtimes@v2.5.0-relay' });
+    assert.deepEqual(definition.relaychain.runtime, {
+      name: 'paseo_runtime',
+      version: 'v2.5.0-relay',
+      repo_url: 'github.com/paseo-network/runtimes',
+    });
+  });
+});
+
+describe('services', () => {
+  it('set an eth-rpc release and its image tag on westend-stack-fork', async () => {
+    const definition = await override('westend-stack-fork', { service_eth_rpc: 'paritytech/polkadot-sdk@polkadot-stable2612' });
+    const ethRpc = satellite(definition, 'eth-rpc');
+    assert.deepEqual(
+      { version: ethRpc.version, repo_url: ethRpc.repo_url, image: ethRpc.image, image_tag: ethRpc.image_tag },
+      { version: 'polkadot-stable2612', repo_url: 'github.com/paritytech/polkadot-sdk', image: 'docker.io/parity/eth-rpc', image_tag: 'stable2612' },
+    );
+  });
+
+  it('set a DUB release on its three satellites, keeping the -testnet image, on paseo-next-v2-fork', async () => {
+    const definition = await override('paseo-next-v2-fork', {
+      service_device_uniqueness_backend: 'paritytech/device-uniqueness-backend-community@v0.11.0',
+    });
+    for (const name of ['dub', 'dub-chain-writer', 'dub-invite-pool']) {
+      const dub = satellite(definition, name);
+      assert.deepEqual(
+        { version: dub.version, repo_url: dub.repo_url, image: dub.image, image_tag: dub.image_tag },
+        {
+          version: 'v0.11.0',
+          repo_url: 'github.com/paritytech/device-uniqueness-backend-community',
+          image: 'docker.io/paritytech/device-uniqueness-backend',
+          image_tag: 'v0.11.0-testnet',
+        },
+      );
+    }
+  });
+
+  it('set a DUB image on previewnet-fork', async () => {
+    const definition = await override('previewnet-fork', {
+      service_device_uniqueness_backend: 'docker.io/paritytech/device-uniqueness-backend:v0.9.0-testnet',
+    });
+    const dub = satellite(definition, 'dub-invite-pool');
+    assert.deepEqual(
+      { version: dub.version, image: dub.image, image_tag: dub.image_tag },
+      { version: 'v0.10.0', image: 'docker.io/paritytech/device-uniqueness-backend', image_tag: 'v0.9.0-testnet' },
+    );
+  });
+
+  it('set the storage provider release on previewnet-fork', async () => {
+    const definition = await override('previewnet-fork', { service_storage_provider_node: 'paritytech/web3-storage@v0.5.3-provider' });
+    const provider = satellite(definition, 'storage-provider');
+    assert.equal(provider.version, 'v0.5.3-provider');
+    assert.equal(provider.env.VERSION, 'v0.5.3-provider');
+  });
+});
+
+describe('errors', () => {
+  const cases = [
+    ['previewnet-fork', { binary_polkadot_parachain: 'paritytech/polkadot-sdk@polkadot-stable2612' }, /no chain of previewnet-fork runs polkadot-parachain/],
+    ['paseo-local', { binary_polkadot: 'docker.io/parity/polkadot:polkadot-stable2612' }, /starts with "polkadot-"/],
+    ['paseo-local', { binary_polkadot: 'docker.io/parity/polkadot' }, /isn't <owner>\/<repo>@<tag> or <image>:<tag>/],
+    ['paseo-local', { binary_polkadot: 'https://github.com/paritytech/polkadot-sdk/releases/download/polkadot-stable2612/x.wasm' }, /isn't <owner>\/<repo>@<tag> or <image>:<tag>/],
+    ['westend-stack-fork', { runtime_bulletin: 'paritytech/polkadot-bulletin-chain@v0.0.30-paseo' }, /has no parachain with the role Bulletin/],
+    ['westend-fork', { runtime_asset_hub: 'paritytech/polkadot-sdk@polkadot-stable2612' }, /has no parachain with the role AssetHub/],
+    ['previewnet-fork', { runtime_people: 'artifact:e2e-runtime-wasm' }, /testenv-manager\/issues\/150/],
+    ['previewnet-fork', { runtime_asset_hub: 'someone/runtimes@v1' }, /takes runtimes from .* not someone\/runtimes; pass a release asset URL/],
+    ['previewnet-fork', { runtime_relay: 'paseo-network/runtimes@v9.9.9' }, /has no release v9.9.9/],
+    ['westend-stack-fork', { runtime_people: 'paritytech/polkadot-sdk@polkadot-stable2612-1' }, /has 0 assets named people-westend_runtime-v\*/],
+    ['paseo-local', { runtime_relay: 'docker.io/parity/polkadot:stable2612' }, /isn't <owner>\/<repo>@<tag> or a release asset URL/],
+    ['paseo-next-v2-fork', { service_storage_provider_node: 'paritytech/web3-storage@v0.5.2-provider' }, /has no storage-provider satellite/],
+    ['paseo-local', { service_device_uniqueness_backend: 'paritytech/device-uniqueness-backend-community@v0.10.0' }, /has no dub or dub-chain-writer or dub-invite-pool satellite/],
+    ['previewnet-fork', { service_storage_provider_node: 'paritytech/web3-storage@v0.5.3-paseo' }, /isn't a provider release/],
+    ['previewnet-fork', { service_storage_provider_node: 'someone/web3-storage@v0.5.3-provider' }, /runs releases of github.com\/paritytech\/web3-storage, not someone\/web3-storage/],
+    ['previewnet-fork', { service_storage_provider_node: 'docker.io/library/node:22' }, /isn't <owner>\/<repo>@<tag>/],
+    ['previewnet-fork', { service_eth_rpc: 'not a pin' }, /isn't <owner>\/<repo>@<tag> or <image>:<tag>/],
+  ];
+  for (const [environment, overrides, message] of cases) {
+    it(`reject ${JSON.stringify(overrides)} on ${environment}`, async () => {
+      await assert.rejects(override(environment, overrides), message);
+    });
+  }
+});
