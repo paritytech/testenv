@@ -1,39 +1,50 @@
 name: env-manager environment
 description: Spawns an environment of testenv on env-manager and waits until it runs; at the end of the job prints its events and logs and deletes it.
 
+# The override inputs have the names of polkadot-pop-e2e's release gate inputs. An empty one changes
+# nothing; one for something the environment doesn't have fails the step, and so does an input the
+# action doesn't declare. Their values take these forms:
+# - a release, <owner>/<repo>@<tag>, where the tag `latest` resolves to the repository's latest release;
+# - an image, <image>:<tag>;
+# - a release asset URL, https://github.com/<owner>/<repo>/releases/download/<tag>/<name>.wasm.
+# artifact:<name>, a build of the calling run, is rejected: env-manager fetches only GitHub releases
+# and images (https://github.com/paritytech/testenv-manager/issues/150).
 inputs:
   environment:
-    description: A file name in environments/ without .yaml, e.g. previewnet-fork. It must exist on testenv's main; the definition spawned is the one at the action's commit.
+    description: A file name in environments/ without .yaml, e.g. previewnet-fork, unlike pop-e2e's network name; `previewnet` is a network built from genesis, not a fork. It must exist on testenv's main; the definition spawned is the one at the action's commit.
     required: true
   binary_polkadot:
-    description: The program of every chain that runs polkadot, as a release (paritytech/polkadot-sdk@polkadot-stable2612, @latest resolves the latest release) or an image (docker.io/parity/polkadot:stable2612).
+    description: A release or an image for every chain that runs polkadot. A release sets the program's version and repo_url, and env-manager runs the definition's image tagged with the version minus "polkadot-", e.g. paritytech/polkadot-sdk@polkadot-stable2612. An image sets the program's image and version, e.g. docker.io/parity/polkadot:stable2612.
     required: false
   binary_polkadot_omni_node:
-    description: The program of every chain that runs polkadot-omni-node, in the same forms as binary_polkadot.
+    description: A release or an image for every chain that runs polkadot-omni-node, as for binary_polkadot.
     required: false
   binary_polkadot_parachain:
-    description: The program of every chain that runs polkadot-parachain, in the same forms as binary_polkadot.
+    description: A release or an image for every chain that runs polkadot-parachain, as for binary_polkadot.
     required: false
   runtime_relay:
-    description: The relay chain's runtime, as a release (paseo-network/runtimes@v2.5.5) whose asset is the one pop-e2e takes for the chain, or a release asset URL (https://github.com/<owner>/<repo>/releases/download/<tag>/<name>.wasm).
+    description: The relay chain's runtime, a release or a release asset URL. A chain that already takes its runtime from the release's repository keeps the asset it names, e.g. previewnet's paseo_fast_runtime; otherwise the asset is the one pop-e2e takes for the role from that repository, e.g. paseo-network/runtimes@v2.5.5 gives paseo_runtime. On a fork it replaces the runtime the live chain runs.
     required: false
   runtime_asset_hub:
-    description: The runtime of the parachain with the role AssetHub, in the same forms as runtime_relay, e.g. paritytech/individuality-community@v0.3.6.
+    description: The runtime of the parachain with the role AssetHub, as for runtime_relay, e.g. paritytech/individuality-community@v0.3.6.
     required: false
   runtime_people:
-    description: The runtime of the parachain with the role People, in the same forms as runtime_relay.
+    description: The runtime of the parachain with the role People, as for runtime_relay.
     required: false
   runtime_bulletin:
-    description: The runtime of the parachain with the role Bulletin, in the same forms as runtime_relay, e.g. paritytech/polkadot-bulletin-chain@v0.0.30-paseo.
+    description: The runtime of the parachain with the role Bulletin, as for runtime_relay, e.g. paritytech/polkadot-bulletin-chain@v0.0.30-paseo.
+    required: false
+  runtime_web3_storage:
+    description: The runtime of the parachain with the role Web3Storage, as for runtime_relay, e.g. paritytech/web3-storage@v0.5.3-paseo.
     required: false
   service_eth_rpc:
-    description: The eth-rpc satellite, as a release (paritytech/polkadot-sdk@polkadot-stable2612) or an image (docker.io/parity/eth-rpc:stable2612).
+    description: A release or an image for the eth-rpc satellite. A release sets its version, repo_url and image_tag (the tag minus "polkadot-"), e.g. paritytech/polkadot-sdk@polkadot-stable2612. An image sets its image and image_tag.
     required: false
   service_device_uniqueness_backend:
-    description: The dub, dub-chain-writer and dub-invite-pool satellites, as a release (paritytech/device-uniqueness-backend-community@v0.10.0) or an image.
+    description: A release or an image for the dub, dub-chain-writer and dub-invite-pool satellites, as for service_eth_rpc. The image tag of a release keeps the suffix the definition adds, e.g. paritytech/device-uniqueness-backend-community@v0.11.0 runs v0.11.0-testnet.
     required: false
   service_storage_provider_node:
-    description: The storage-provider satellite, as a provider release (paritytech/web3-storage@v0.5.2-provider).
+    description: A provider release of the storage-provider satellite's repository, e.g. paritytech/web3-storage@v0.5.2-provider.
     required: false
   bite:
     description: For a fork, fresh to bite the live network, or auto to reuse a published bite when one fits.

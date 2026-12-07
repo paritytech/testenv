@@ -22,12 +22,7 @@ steps:
   - run: npm test # reads STACK
 ```
 
-The override inputs have the names and take the values of polkadot-pop-e2e's release gate inputs. An input for something the environment doesn't have fails the step.
-
-- `binary_polkadot`, `binary_polkadot_omni_node`, `binary_polkadot_parachain` set the program of every chain that runs that binary. A release, `<owner>/<repo>@<tag>` or `<owner>/<repo>@latest`, sets the program's `version` and `repo_url`, and env-manager runs the image the definition names, tagged with the version minus `polkadot-`. An image, `<image>:<tag>`, sets the program's `image` and `version`.
-- `runtime_relay`, `runtime_asset_hub`, `runtime_people`, `runtime_bulletin` set the runtime of the relay chain or of the parachain with that role. A release, `<owner>/<repo>@<tag>`, takes the asset pop-e2e takes for the role from that repository; a chain that already takes its runtime from the repository keeps its asset. A release asset URL, `https://github.com/<owner>/<repo>/releases/download/<tag>/<name>.wasm`, takes that asset. On a fork the runtime replaces the one the live chain runs. A runtime built in the calling run can't be used, since env-manager fetches runtimes only from GitHub releases ([testenv-manager#150](https://github.com/paritytech/testenv-manager/issues/150)).
-- `service_eth_rpc` sets the `eth-rpc` satellite and `service_device_uniqueness_backend` the `dub`, `dub-chain-writer` and `dub-invite-pool` satellites. A release sets their `version`, `repo_url` and `image_tag`, keeping a suffix the image tag adds to the version, such as `-testnet`. An image sets their `image` and `image_tag`.
-- `service_storage_provider_node` sets the release of the `storage-provider` satellite, a `paritytech/web3-storage` provider release such as `v0.5.2-provider`.
+The override inputs have the names of polkadot-pop-e2e's release gate inputs, and `action.yml` describes the values they take. Unlike pop-e2e, `environment` is a file name in `environments/`, a build of the calling run (`artifact:`) can't be used, and an image or a release asset URL can be. The runner needs `yq`, which GitHub's hosted runners have.
 
 ## Fork gate
 

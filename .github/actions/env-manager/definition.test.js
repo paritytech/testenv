@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyOverrides, OVERRIDE_INPUTS, readDefinition } from './definition.js';
+import { applyOverrides, OVERRIDE_INPUTS, readYaml } from './definition.js';
 
 const environments = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../environments');
 
@@ -27,6 +27,10 @@ const releases = {
         'people-westend_runtime-v1021000.compact.compressed.wasm',
       ],
       'paritytech/polkadot-sdk@polkadot-stable2612-1': ['polkadot'],
+      'paritytech/web3-storage@v0.5.4-paseo': [
+        'storage_paseo_runtime.compact.compressed.wasm',
+        'storage-provider-node-v0.5.4-x86_64-unknown-linux-gnu.tar.gz',
+      ],
     };
     if (!assets[`${repo}@${tag}`]) throw new Error(`${repo} has no release ${tag} in the test`);
     return assets[`${repo}@${tag}`];
@@ -34,11 +38,15 @@ const releases = {
 };
 
 function read(environment) {
-  return readDefinition(path.join(environments, `${environment}.yaml`));
+  return readYaml(path.join(environments, `${environment}.yaml`));
 }
 
-function override(environment, overrides) {
-  return applyOverrides(read(environment), overrides, releases);
+async function override(environment, overrides) {
+  return (await applyOverrides(read(environment), overrides, releases)).definition;
+}
+
+async function changes(environment, overrides) {
+  return (await applyOverrides(read(environment), overrides, releases)).changes;
 }
 
 const parachain = (definition, chain) => definition.parachains.find((para) => para.chain === chain);
@@ -47,9 +55,9 @@ const satellite = (definition, name) => definition.satellites.find((each) => eac
 describe('no override inputs', () => {
   for (const file of readdirSync(environments).filter((name) => name.endsWith('.yaml'))) {
     it(`leave ${file} unchanged`, async () => {
-      const definition = readDefinition(path.join(environments, file));
+      const definition = readYaml(path.join(environments, file));
       const empty = Object.fromEntries(OVERRIDE_INPUTS.map((name) => [name, '']));
-      assert.deepEqual(await applyOverrides(definition, empty, releases), definition);
+      assert.deepEqual(await applyOverrides(definition, empty, releases), { definition, changes: [] });
     });
   }
 });
@@ -150,6 +158,43 @@ describe('runtimes', () => {
       repo_url: 'github.com/paseo-network/runtimes',
     });
   });
+
+  it('take the Web3 Storage runtime on previewnet-fork', async () => {
+    const definition = await override('previewnet-fork', { runtime_web3_storage: 'paritytech/web3-storage@v0.5.4-paseo' });
+    assert.deepEqual(parachain(definition, 'web3-storage-local').runtime, {
+      repo_url: 'github.com/paritytech/web3-storage',
+      version: 'v0.5.4-paseo',
+      name: 'storage_paseo_runtime',
+    });
+  });
+});
+
+describe('what an input set', () => {
+  it('is one line per input, with @latest resolved', async () => {
+    assert.deepEqual(
+      await changes('previewnet-fork', {
+        binary_polkadot: 'paritytech/polkadot-sdk@latest',
+        runtime_people: 'paritytech/individuality-community@v0.3.7',
+        service_device_uniqueness_backend: 'docker.io/paritytech/device-uniqueness-backend:v0.9.0-testnet',
+        service_storage_provider_node: 'paritytech/web3-storage@v0.5.3-provider',
+      }),
+      [
+        'binary_polkadot: paritytech/polkadot-sdk@latest → paritytech/polkadot-sdk@polkadot-stable2612 on paseo-local',
+        'runtime_people: paritytech/individuality-community@v0.3.7 → next_people_paseo_runtime of paritytech/individuality-community@v0.3.7 on individuality-local',
+        'service_device_uniqueness_backend: docker.io/paritytech/device-uniqueness-backend:v0.9.0-testnet → ' +
+          'dub (docker.io/paritytech/device-uniqueness-backend:v0.9.0-testnet), ' +
+          'dub-chain-writer (docker.io/paritytech/device-uniqueness-backend:v0.9.0-testnet), ' +
+          'dub-invite-pool (docker.io/paritytech/device-uniqueness-backend:v0.9.0-testnet)',
+        'service_storage_provider_node: paritytech/web3-storage@v0.5.3-provider → paritytech/web3-storage@v0.5.3-provider on storage-provider',
+      ],
+    );
+  });
+
+  it('names the image a service release runs', async () => {
+    assert.deepEqual(await changes('westend-stack-fork', { service_eth_rpc: 'paritytech/polkadot-sdk@polkadot-stable2612' }), [
+      'service_eth_rpc: paritytech/polkadot-sdk@polkadot-stable2612 → paritytech/polkadot-sdk@polkadot-stable2612 on eth-rpc (docker.io/parity/eth-rpc:stable2612)',
+    ]);
+  });
 });
 
 describe('services', () => {
@@ -206,6 +251,7 @@ describe('errors', () => {
     ['paseo-local', { binary_polkadot: 'docker.io/parity/polkadot' }, /isn't <owner>\/<repo>@<tag> or <image>:<tag>/],
     ['paseo-local', { binary_polkadot: 'https://github.com/paritytech/polkadot-sdk/releases/download/polkadot-stable2612/x.wasm' }, /isn't <owner>\/<repo>@<tag> or <image>:<tag>/],
     ['westend-stack-fork', { runtime_bulletin: 'paritytech/polkadot-bulletin-chain@v0.0.30-paseo' }, /has no parachain with the role Bulletin/],
+    ['paseo-next-v2-fork', { runtime_web3_storage: 'paritytech/web3-storage@v0.5.4-paseo' }, /has no parachain with the role Web3Storage/],
     ['westend-fork', { runtime_asset_hub: 'paritytech/polkadot-sdk@polkadot-stable2612' }, /has no parachain with the role AssetHub/],
     ['previewnet-fork', { runtime_people: 'artifact:e2e-runtime-wasm' }, /testenv-manager\/issues\/150/],
     ['previewnet-fork', { runtime_asset_hub: 'someone/runtimes@v1' }, /takes runtimes from .* not someone\/runtimes; pass a release asset URL/],
