@@ -1,0 +1,53 @@
+name: env-manager check
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/env-manager-*.yml
+      - scripts/env-manager.sh
+      - scripts/overrides.jq
+
+permissions:
+  contents: read
+
+concurrency:
+  group: env-manager-check-${{ github.event.pull_request.number }}
+
+jobs:
+  # paseo-local: a relay chain from genesis, the quickest environment to run.
+  start:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    uses: ./.github/workflows/env-manager-start.yml
+    with:
+      environment: paseo-local
+      ref: ${{ github.event.pull_request.head.sha }}
+      overrides: '{"runtimes": {"paseo-local": "paseo-network/runtimes@v2.5.0-relay"}}'
+      description: env-manager check for ${{ github.event.pull_request.html_url }}
+    secrets:
+      ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
+
+  assert:
+    needs: start
+    runs-on: ubuntu-latest
+    env:
+      ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
+      INSTANCE_ID: ${{ needs.start.outputs.instance_id }}
+      STACK_URL: ${{ needs.start.outputs.stack_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+      # paseo-local doesn't publish a stack descriptor.
+      - name: Check the instance runs the overridden runtime
+        run: |
+          scripts/env-manager.sh get "$INSTANCE_ID" | jq -e '.definition.relaychain.runtime.version == "v2.5.0-relay"'
+          [ -z "$STACK_URL" ]
+
+  stop:
+    needs: [start, assert]
+    if: always()
+    uses: ./.github/workflows/env-manager-stop.yml
+    with:
+      instance_id: ${{ needs.start.outputs.instance_id }}
+    secrets:
+      ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
