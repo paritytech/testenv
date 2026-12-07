@@ -47,3 +47,9 @@ jobs:
 - `services`: `{"<satellite>": "<image>:<tag>"}`, keyed by the definition's `satellites[].name`, sets the satellite's `image` and `image_tag`.
 
 `scripts/env-manager.sh` is the client both workflows run, and can be used on its own: see its header.
+
+## Fork gate
+
+On a PR that changes `previewnet-fork`, `paseo-next-v2-fork` or `westend-stack-fork`, [`fork-gate.yml`](.github/workflows/fork-gate.yml) starts the PR's definition of each changed fork on env-manager. It runs [polkadot-pop-e2e](https://github.com/paritytech/polkadot-pop-e2e)'s chain tests for the fork's network against its stack, then stops the fork, also when the tests fail. A change to the gate's workflows, the start and stop workflows, `scripts/env-manager.sh` or `scripts/overrides.jq` runs every network. Dependabot's PRs skip the gate, since their runs don't get the `ENV_MANAGER_API_KEY` secret.
+
+Retry a failed network with "Re-run all jobs". "Re-run failed jobs" reruns the tests against the stack of the earlier start, which stop has already deleted.

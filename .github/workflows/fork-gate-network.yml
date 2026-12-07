@@ -1,12 +1,12 @@
 name: Fork gate network
 
-# One network's leg of the fork gate: a matrix job's outputs collapse across its legs, so
-# each network's start, tests and stop run in their own call of this workflow.
+# Starts, tests and stops one network's fork. A matrix job's outputs contain the values of
+# one matrix entry only, so each network runs in its own call of this workflow.
 on:
   workflow_call:
     inputs:
       network:
-        description: The network whose fork the PR changes, previewnet, paseo-next-v2 or westend; pop-e2e runs its manifest's tests.
+        description: The network whose fork the PR changes, e.g. westend. pop-e2e runs the tests of its manifest.
         type: string
         required: true
     secrets:
