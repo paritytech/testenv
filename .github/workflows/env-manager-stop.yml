@@ -1,0 +1,41 @@
+name: env-manager stop
+
+on:
+  workflow_call:
+    inputs:
+      instance_id:
+        description: The instance to save the logs of and delete. The job is skipped when it is empty.
+        type: string
+        default: ''
+    secrets:
+      ENV_MANAGER_API_KEY:
+        required: true
+
+jobs:
+  stop:
+    if: inputs.instance_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: scripts
+
+      - name: Save the logs and delete the instance
+        timeout-minutes: 15
+        env:
+          ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
+          INSTANCE_ID: ${{ inputs.instance_id }}
+        run: scripts/env-manager.sh conclude "$INSTANCE_ID" env-manager-logs
+
+      - name: Upload the logs
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: env-manager-${{ inputs.instance_id }}
+          path: env-manager-logs/
+          retention-days: 7
+          if-no-files-found: ignore
