@@ -79,13 +79,15 @@ jobs:
       - name: Check the fork publishes a stack descriptor
         env:
           NETWORK: ${{ matrix.network }}
+          STACK_URL: ${{ steps.fork.outputs.stack_url }}
         run: |
-          if [ -z "${STACK:-}" ]; then
+          if [ -z "$STACK_URL" ]; then
             echo "::error::the $NETWORK fork doesn't publish a stack descriptor"
             exit 1
           fi
 
       - uses: paritytech/polkadot-pop-e2e/.github/actions/chain-tests@chain-tests-action
+        timeout-minutes: 25
         with:
           network: ${{ matrix.network }}
           stack_url: ${{ steps.fork.outputs.stack_url }}

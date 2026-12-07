@@ -38,8 +38,8 @@ jobs:
           ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
           INSTANCE_URL: ${{ steps.paseo.outputs.instance_url }}
           STACK_URL: ${{ steps.paseo.outputs.stack_url }}
+        # The owner is the one the action sends.
         run: |
-          runtime=$(curl -sSf -H "X-API-Key: $ENV_MANAGER_API_KEY" "$INSTANCE_URL" | jq -c .definition.relaychain.runtime)
-          echo "runtime: $runtime"
-          [ "$runtime" = '{"name":"paseo_runtime","version":"v2.5.0-relay","repo_url":"github.com/paseo-network/runtimes"}' ]
+          curl -sSf -H "X-API-Key: $ENV_MANAGER_API_KEY" -H "X-EM-Owner: github:$GITHUB_REPOSITORY/$GITHUB_WORKFLOW#$GITHUB_RUN_ID" "$INSTANCE_URL" |
+            jq -e '.definition.relaychain.runtime == {"name": "paseo_runtime", "version": "v2.5.0-relay", "repo_url": "github.com/paseo-network/runtimes"}'
           [ -z "$STACK_URL" ]
