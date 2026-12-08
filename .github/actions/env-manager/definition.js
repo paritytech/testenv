@@ -52,7 +52,7 @@ const RUNTIME_ASSETS = {
   },
 };
 
-// The forms of value, how to recognise each, and how errors name it.
+// The forms of value, how to recognise each, and how errors describe it.
 const FORMS = {
   // <owner>/<repo>@<tag>. A git tag can't contain ":", which tells it apart from an image digest.
   release: {
@@ -158,7 +158,7 @@ function assetStem(file) {
   return file.replace(/(\.compact)?(\.compressed)?\.wasm$/, '');
 }
 
-// A chain that already takes its runtime from the repository keeps the asset it names, such as
+// A chain that already takes its runtime from the repository keeps its declared asset, such as
 // previewnet's paseo_fast_runtime; otherwise the asset is the one pop-e2e takes for the role.
 async function runtimeName(input, role, chain, { repo, tag }, releases) {
   if (chain.runtime?.repo_url === `github.com/${repo}`) return chain.runtime.name;
@@ -184,7 +184,7 @@ function matchesPattern(name, pattern) {
   return name.startsWith(before) && name.endsWith(after) && name.length > before.length + after.length;
 }
 
-function satellitesNamed(definition, input, names) {
+function findSatellites(definition, input, names) {
   const satellites = (definition.satellites ?? []).filter((satellite) => names.includes(satellite.name));
   if (satellites.length === 0) {
     throw new Error(`${input}: ${definition.name} has no ${names.join(' or ')} satellite`);
@@ -194,7 +194,7 @@ function satellitesNamed(definition, input, names) {
 
 function setImageService(names) {
   return (definition, input, pin) => {
-    const satellites = satellitesNamed(definition, input, names);
+    const satellites = findSatellites(definition, input, names);
     for (const satellite of satellites) {
       if (pin.kind === 'release') {
         satellite.image_tag = imageTagForRelease(satellite, pin.tag);
@@ -219,9 +219,9 @@ function imageTagForRelease(satellite, tag) {
 }
 
 // The storage provider downloads the tarball of the release in its VERSION variable from the
-// repository its command names, so only the tag can change.
+// repository in its repo_url, so only the tag can change.
 function setStorageProvider(definition, input, pin) {
-  const satellites = satellitesNamed(definition, input, ['storage-provider']);
+  const satellites = findSatellites(definition, input, ['storage-provider']);
   for (const satellite of satellites) {
     if (satellite.repo_url !== `github.com/${pin.repo}`) {
       throw new Error(`${input}: ${satellite.name} runs releases of ${satellite.repo_url}, not ${pin.repo}`);
