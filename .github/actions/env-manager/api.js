@@ -8,7 +8,7 @@ export function envManager(baseUrl, apiKey) {
   const owner = `github:${process.env.GITHUB_REPOSITORY ?? 'local'}/${process.env.GITHUB_WORKFLOW ?? ''}#${process.env.GITHUB_RUN_ID ?? '0'}`;
 
   // Retries a request that fails, times out or gets one of these answers; returns the last answer.
-  // `signal` gives up on the request, retries included.
+  // `signal` aborts the request and its retries.
   const retryableStatuses = [429, 500, 502, 503, 504];
   async function call(method, path, { body, headers = {}, attempts = 3, signal } = {}) {
     const timeout = () => (signal ? AbortSignal.any([signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000));
@@ -34,7 +34,7 @@ export function envManager(baseUrl, apiKey) {
 
   async function getJson(path, options) {
     const response = await call('GET', path, options);
-    if (!response.ok) throw new Error(`GET ${api}${path} answered ${response.status}: ${response.text}`);
+    if (!response.ok) throw new Error(`GET ${api}${path} returned ${response.status}: ${response.text}`);
     return JSON.parse(response.text);
   }
 
@@ -56,10 +56,10 @@ export function envManager(baseUrl, apiKey) {
 
     get: (id, options) => getJson(`/instance/${id}`, options),
 
-    events: (id, options) => getJson(`/instance/${id}/events`, options),
+    fetchEvents: (id, options) => getJson(`/instance/${id}/events`, options),
 
     // One attempt, so a log that can't be read doesn't delay the delete; the caller prints the answer.
-    log: (id, component, query, options) => call('GET', `/instance/${id}/logs/${component}${query}`, { ...options, attempts: 1 }),
+    fetchLog: (id, component, query, options) => call('GET', `/instance/${id}/logs/${component}${query}`, { ...options, attempts: 1 }),
 
     async delete(id) {
       const response = await call('DELETE', `/instance/${id}`, { body: { retention_mode: 'delete' } });

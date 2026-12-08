@@ -77,9 +77,9 @@ export function readYaml(file) {
   return JSON.parse(execFileSync('yq', ['-o=json', 'explode(.)', file], { encoding: 'utf8' }));
 }
 
-// `overrides` maps input names to values; an empty value leaves the definition as it is.
-// `releases` looks up GitHub releases (see releases.js). Returns the new definition and one line
-// per applied input saying what it set.
+// Returns a copy of `definition` with each non-empty override applied, and one line per applied input
+// with what it set. Fails on a value the input doesn't accept, or a chain, role or satellite the
+// definition doesn't have.
 export async function applyOverrides(definition, overrides, releases) {
   const result = structuredClone(definition);
   const changes = [];
@@ -88,7 +88,7 @@ export async function applyOverrides(definition, overrides, releases) {
     if (!value) continue;
     const { forms, apply } = INPUTS[input];
     const pin = parseValue(input, value, forms);
-    if (pin.kind === 'release' && pin.tag === 'latest') pin.tag = await releases.latestTag(pin.repo);
+    if (pin.kind === 'release' && pin.tag === 'latest') pin.tag = await releases.fetchLatestTag(pin.repo);
     changes.push(`${input}: ${value} → ${await apply(result, input, pin, releases)}`);
   }
   return { definition: result, changes };
@@ -136,8 +136,8 @@ function setBinary(binary) {
       delete chain.program.image_url;
       Object.assign(chain.program, program);
     }
-    const what = pin.kind === 'release' ? `${pin.repo}@${pin.tag}` : `${pin.image}:${pin.tag}`;
-    return `${what} on ${chains.map((chain) => chain.chain).join(', ')}`;
+    const pinText = pin.kind === 'release' ? `${pin.repo}@${pin.tag}` : `${pin.image}:${pin.tag}`;
+    return `${pinText} on ${chains.map((chain) => chain.chain).join(', ')}`;
   };
 }
 
@@ -147,7 +147,7 @@ function setRuntime(role) {
     if (!chain) {
       throw new Error(`${input}: ${definition.name} has no parachain with the role ${role}`);
     }
-    const name = pin.kind === 'asset' ? assetStem(pin.file) : await runtimeName(input, role, chain, pin, releases);
+    const name = pin.kind === 'asset' ? assetStem(pin.file) : await findRuntimeName(input, role, chain, pin, releases);
     chain.runtime = { ...chain.runtime, repo_url: `github.com/${pin.repo}`, version: pin.tag, name };
     return `${name} of ${pin.repo}@${pin.tag} on ${chain.chain}`;
   };
@@ -158,9 +158,9 @@ function assetStem(file) {
   return file.replace(/(\.compact)?(\.compressed)?\.wasm$/, '');
 }
 
-// A chain that already takes its runtime from the repository keeps its declared asset, such as
+// A chain that already takes its runtime from the repository continues to use its declared asset, such as
 // previewnet's paseo_fast_runtime; otherwise the asset is the one pop-e2e takes for the role.
-async function runtimeName(input, role, chain, { repo, tag }, releases) {
+async function findRuntimeName(input, role, chain, { repo, tag }, releases) {
   if (chain.runtime?.repo_url === `github.com/${repo}`) return chain.runtime.name;
 
   const pattern = RUNTIME_ASSETS[role][repo];
@@ -170,7 +170,7 @@ async function runtimeName(input, role, chain, { repo, tag }, releases) {
         'pass a release asset URL for another repository',
     );
   }
-  const names = await releases.assetNames(repo, tag);
+  const names = await releases.fetchAssetNames(repo, tag);
   const matching = names.filter((name) => matchesPattern(name, pattern));
   if (matching.length !== 1) {
     throw new Error(`${input}: ${repo}@${tag} has ${matching.length} assets named ${pattern}, not one: ${matching.join(', ') || 'none'}`);
@@ -205,13 +205,13 @@ function setImageService(names) {
         satellite.image_tag = pin.tag;
       }
     }
-    const on = satellites.map((satellite) => `${satellite.name} (${satellite.image}:${satellite.image_tag})`);
-    return pin.kind === 'release' ? `${pin.repo}@${pin.tag} on ${on.join(', ')}` : on.join(', ');
+    const satelliteImages = satellites.map((satellite) => `${satellite.name} (${satellite.image}:${satellite.image_tag})`);
+    return pin.kind === 'release' ? `${pin.repo}@${pin.tag} on ${satelliteImages.join(', ')}` : satelliteImages.join(', ');
   };
 }
 
 // A definition tags a satellite's image with its version, minus a leading "polkadot-", plus a
-// suffix such as DUB's "-testnet"; the image of another release keeps that suffix.
+// suffix such as DUB's "-testnet"; the image of another release contains that suffix.
 function imageTagForRelease(satellite, tag) {
   const versionTag = imageTagOf(satellite.version);
   const suffix = satellite.image_tag?.startsWith(versionTag) ? satellite.image_tag.slice(versionTag.length) : '';

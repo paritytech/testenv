@@ -1,5 +1,5 @@
 // Runs at the end of the job, also after a failure or a cancel: prints the instance's events and
-// logs, then deletes it. A log that can't be read never keeps the instance from being deleted.
+// logs, then deletes it. The delete runs even when a log can't be read.
 import { envManager } from './api.js';
 import { appendSummary, group, input, run } from './runner.js';
 
@@ -21,7 +21,7 @@ run(async () => {
 
 async function printEvents(api, id, signal) {
   try {
-    const events = await api.events(id, { signal });
+    const events = await api.fetchEvents(id, { signal });
     await group(`Events of ${id}`, () => {
       for (const event of events) console.log(`${event.at} ${event.stage}: ${event.message}`);
     });
@@ -63,7 +63,7 @@ async function printLogs(api, id, signal) {
 
 async function readLog(api, id, component, signal) {
   try {
-    const response = await api.log(id, component, component === 'bite' ? '' : '?tail=5000', { signal });
+    const response = await api.fetchLog(id, component, component === 'bite' ? '' : '?tail=5000', { signal });
     return response.ok ? response.text : `can't read it (${response.status}): ${response.text}`;
   } catch (error) {
     return `can't read it: ${error.message}`;

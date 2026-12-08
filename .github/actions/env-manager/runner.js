@@ -1,5 +1,5 @@
 // The GitHub Actions runner's interface: inputs come in environment variables, outputs, state,
-// job variables and the summary go to the files the runner names.
+// job variables and the summary go to the files in the runner's GITHUB_* variables.
 import { appendFileSync } from 'node:fs';
 
 export function input(name) {

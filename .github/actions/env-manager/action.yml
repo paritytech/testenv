@@ -23,7 +23,7 @@ inputs:
     description: A release or an image for every chain that runs polkadot-parachain, as for binary_polkadot.
     required: false
   runtime_relay:
-    description: The relay chain's runtime, a release or a release asset URL. A chain that already takes its runtime from the release's repository keeps the asset it names, e.g. previewnet's paseo_fast_runtime; otherwise the asset is the one pop-e2e takes for the role from that repository, e.g. paseo-network/runtimes@v2.5.5 gives paseo_runtime. On a fork it replaces the runtime the live chain runs.
+    description: The relay chain's runtime, a release or a release asset URL. A chain that already takes its runtime from the release's repository continues to use its declared asset, e.g. previewnet's paseo_fast_runtime; otherwise the asset is the one pop-e2e takes for the role from that repository, e.g. paseo-network/runtimes@v2.5.5 selects paseo_runtime. On a fork it replaces the runtime the live chain runs.
     required: false
   runtime_asset_hub:
     description: The runtime of the parachain with the role AssetHub, as for runtime_relay, e.g. paritytech/individuality-community@v0.3.6.
@@ -41,7 +41,7 @@ inputs:
     description: A release or an image for the eth-rpc satellite. A release sets its version, repo_url and image_tag (the tag minus "polkadot-"), e.g. paritytech/polkadot-sdk@polkadot-stable2612. An image sets its image and image_tag.
     required: false
   service_device_uniqueness_backend:
-    description: A release or an image for the dub, dub-chain-writer and dub-invite-pool satellites, as for service_eth_rpc. The image tag of a release keeps the suffix the definition adds, e.g. paritytech/device-uniqueness-backend-community@v0.11.0 runs v0.11.0-testnet.
+    description: A release or an image for the dub, dub-chain-writer and dub-invite-pool satellites, as for service_eth_rpc. The image tag of a release contains the suffix the definition adds, e.g. paritytech/device-uniqueness-backend-community@v0.11.0 runs v0.11.0-testnet.
     required: false
   service_storage_provider_node:
     description: A provider release of the storage-provider satellite's repository, e.g. paritytech/web3-storage@v0.5.2-provider.

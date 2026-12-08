@@ -8,12 +8,12 @@ import { applyOverrides, OVERRIDE_INPUTS, readYaml } from './definition.js';
 const environments = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../environments');
 
 const releases = {
-  async latestTag(repo) {
+  async fetchLatestTag(repo) {
     const latest = { 'paritytech/polkadot-sdk': 'polkadot-stable2612' };
     if (!latest[repo]) throw new Error(`no latest release of ${repo} in the test`);
     return latest[repo];
   },
-  async assetNames(repo, tag) {
+  async fetchAssetNames(repo, tag) {
     const assets = {
       'paseo-network/runtimes@v2.5.5': ['paseo_runtime.compressed.wasm', 'paseo_fast_runtime.compressed.wasm', 'asset-hub-paseo_runtime.compressed.wasm'],
       'paritytech/individuality-community@v0.3.7': [
@@ -150,7 +150,7 @@ describe('runtimes', () => {
     });
   });
 
-  it('keep the asset a chain already takes from the repository on paseo-local', async () => {
+  it('use the asset a chain already takes from the repository on paseo-local', async () => {
     const definition = await override('paseo-local', { runtime_relay: 'paseo-network/runtimes@v2.5.0-relay' });
     assert.deepEqual(definition.relaychain.runtime, {
       name: 'paseo_runtime',
@@ -190,7 +190,7 @@ describe('what an input set', () => {
     );
   });
 
-  it('names the image a service release runs', async () => {
+  it('shows the image a service release runs', async () => {
     assert.deepEqual(await changes('westend-stack-fork', { service_eth_rpc: 'paritytech/polkadot-sdk@polkadot-stable2612' }), [
       'service_eth_rpc: paritytech/polkadot-sdk@polkadot-stable2612 → paritytech/polkadot-sdk@polkadot-stable2612 on eth-rpc (docker.io/parity/eth-rpc:stable2612)',
     ]);
@@ -207,7 +207,7 @@ describe('services', () => {
     );
   });
 
-  it('set a DUB release on its three satellites, keeping the -testnet image, on paseo-next-v2-fork', async () => {
+  it('set a DUB release on its three satellites, with the -testnet image, on paseo-next-v2-fork', async () => {
     const definition = await override('paseo-next-v2-fork', {
       service_device_uniqueness_backend: 'paritytech/device-uniqueness-backend-community@v0.11.0',
     });

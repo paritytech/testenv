@@ -1,4 +1,4 @@
-// Spawns the environment on env-manager and waits until it runs. post.js saves its logs and deletes it.
+// Spawns the environment on env-manager and waits until it runs. post.js prints its events and logs and deletes it.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -13,7 +13,7 @@ const actionDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(actionDirectory, '../../..');
 
 run(async () => {
-  checkInputsAreDeclared();
+  rejectUndeclaredInputs();
 
   const environment = input('environment');
   const file = path.join(repositoryRoot, 'environments', `${environment}.yaml`);
@@ -57,7 +57,7 @@ run(async () => {
 
 // The runner passes inputs the action doesn't declare with only a warning, which would leave a
 // misspelled override silently unapplied.
-function checkInputsAreDeclared() {
+function rejectUndeclaredInputs() {
   const declared = Object.keys(readYaml(path.join(actionDirectory, 'action.yml')).inputs).map((name) => `INPUT_${name.toUpperCase()}`);
   const unknown = Object.keys(process.env)
     .filter((variable) => variable.startsWith('INPUT_') && !declared.includes(variable))
@@ -69,7 +69,7 @@ function checkInputsAreDeclared() {
 async function waitUntilRunning(api, id) {
   let previousStatus;
   for (;;) {
-    // About ten minutes of retries ride out an env-manager restart.
+    // About ten minutes of retries cover an env-manager restart.
     const detail = await api.get(id, { attempts: 25 });
     if (detail.status !== previousStatus) console.log(`${id}: ${detail.status}`);
     previousStatus = detail.status;
@@ -89,7 +89,7 @@ async function waitForStackDescriptor(url) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
       if (response.ok) return;
-      lastProblem = `it answered ${response.status}`;
+      lastProblem = `status ${response.status}`;
     } catch (error) {
       lastProblem = error.cause?.message ?? error.message;
     }

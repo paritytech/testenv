@@ -11,17 +11,17 @@ export function githubReleases(token) {
       signal: AbortSignal.timeout(60_000),
     });
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`GitHub answered ${response.status} for the release ${which} of ${repo}: ${await response.text()}`);
+    if (!response.ok) throw new Error(`GitHub returned ${response.status} for the release ${which} of ${repo}: ${await response.text()}`);
     return response.json();
   }
 
   return {
-    async latestTag(repo) {
+    async fetchLatestTag(repo) {
       const release = await getRelease(repo, 'latest');
       if (!release) throw new Error(`${repo} has no latest release`);
       return release.tag_name;
     },
-    async assetNames(repo, tag) {
+    async fetchAssetNames(repo, tag) {
       const release = await getRelease(repo, `tags/${encodeURIComponent(tag)}`);
       if (!release) throw new Error(`${repo} has no release ${tag}`);
       return release.assets.map((asset) => asset.name);
