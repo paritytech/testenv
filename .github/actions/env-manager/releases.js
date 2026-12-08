@@ -1,18 +1,19 @@
 // Looks up GitHub releases, to resolve `@latest` and to find a runtime's asset in a release.
+import { fetchWithRetries } from './http.js';
+
 export function githubReleases(token) {
   // Returns the release, or null when there is none.
   async function getRelease(repo, which) {
-    const response = await fetch(`https://api.github.com/repos/${repo}/releases/${which}`, {
+    const response = await fetchWithRetries(`https://api.github.com/repos/${repo}/releases/${which}`, {
       headers: {
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      signal: AbortSignal.timeout(60_000),
     });
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`GitHub returned ${response.status} for the release ${which} of ${repo}: ${await response.text()}`);
-    return response.json();
+    if (!response.ok) throw new Error(`GitHub returned ${response.status} for the release ${which} of ${repo}: ${response.text}`);
+    return JSON.parse(response.text);
   }
 
   return {

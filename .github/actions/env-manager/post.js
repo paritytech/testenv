@@ -3,9 +3,10 @@
 import { envManager } from './api.js';
 import { appendSummary, group, input, run } from './runner.js';
 
-// GitHub ends a cancelled job's remaining steps after 5 minutes, so the logs get 3 of them and the
-// delete runs in the rest.
+// GitHub ends a cancelled job's remaining steps after 5 minutes: the logs get 3 of them and the
+// delete gets 100 s.
 const LOG_SECONDS = 180;
+const DELETE_SECONDS = 100;
 
 run(async () => {
   const id = process.env.STATE_instance_id;
@@ -16,7 +17,7 @@ run(async () => {
   await printEvents(api, id, deadline);
   await printLogs(api, id, deadline);
   if (deadline.aborted) console.log(`::warning::stopped reading the logs of ${id} after ${LOG_SECONDS}s`);
-  console.log(await api.delete(id));
+  console.log(await api.delete(id, { signal: AbortSignal.timeout(DELETE_SECONDS * 1000) }));
 });
 
 async function printEvents(api, id, signal) {
