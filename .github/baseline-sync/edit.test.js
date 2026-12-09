@@ -57,4 +57,33 @@ describe('applyChanges', () => {
       /\.relaychain\.program\.version isn't polkadot-stable2603/,
     );
   });
+
+  it('set a value shared through an alias and a merge key once', () => {
+    const shared = `programs:
+  omni: &omni
+    version: polkadot-stable2609
+parachains:
+  - chain: one
+    program: *omni
+  - chain: two
+    program:
+      <<: *omni
+`;
+    writeFileSync(file, shared);
+    applyChanges(file, [
+      { path: ['parachains', 0, 'program', 'version'], from: 'polkadot-stable2609', to: 'polkadot-stable2611' },
+      { path: ['parachains', 1, 'program', 'version'], from: 'polkadot-stable2609', to: 'polkadot-stable2611' },
+    ]);
+    assert.equal(readFileSync(file, 'utf8'), shared.replace('polkadot-stable2609', 'polkadot-stable2611'));
+  });
+
+  it('set two values on one line when the first gets shorter', () => {
+    const flow = 'satellites:\n  - { name: dub, version: v0.10.0, image_tag: v0.10.0-testnet }\n';
+    writeFileSync(file, flow);
+    applyChanges(file, [
+      { path: ['satellites', 0, 'version'], from: 'v0.10.0', to: 'v0.9.0' },
+      { path: ['satellites', 0, 'image_tag'], from: 'v0.10.0-testnet', to: 'v0.9.0-testnet' },
+    ]);
+    assert.equal(readFileSync(file, 'utf8'), 'satellites:\n  - { name: dub, version: v0.9.0, image_tag: v0.9.0-testnet }\n');
+  });
 });
