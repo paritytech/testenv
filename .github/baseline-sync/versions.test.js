@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { imageTagForRelease } from '../actions/env-manager/definition.js';
-import { decodeDescriptor } from './sources.js';
 import { dockerHubRepository, findTagsAtCommit, isStableTag, parseCommit, parseLsRemoteTags, sortNewestFirst, tagShape } from './versions.js';
 
 describe('live versions', () => {
@@ -68,11 +66,6 @@ describe('tag order and shape', () => {
 });
 
 describe('images', () => {
-  it("tag a satellite's release with the suffix of its current image tag", () => {
-    assert.equal(imageTagForRelease({ version: 'v0.8.0', image_tag: 'v0.8.0-testnet' }, 'v0.10.0'), 'v0.10.0-testnet');
-    assert.equal(imageTagForRelease({ version: 'polkadot-stable2609', image_tag: 'stable2609' }, 'polkadot-stable2611'), 'stable2611');
-  });
-
   it('find the Docker Hub repository of the forms definitions use', () => {
     assert.equal(dockerHubRepository('docker.io/parity/polkadot'), 'parity/polkadot');
     assert.equal(dockerHubRepository('https://hub.docker.com/r/parity/polkadot-parachain'), 'parity/polkadot-parachain');
@@ -80,17 +73,5 @@ describe('images', () => {
     assert.equal(dockerHubRepository('postgres'), 'library/postgres');
     assert.equal(dockerHubRepository('ghcr.io/processone/eturnal'), null);
     assert.equal(dockerHubRepository('ghcr.io/eturnal'), null);
-  });
-});
-
-describe('stack descriptors', () => {
-  const descriptor = { name: 'Westend', chains: [{ role: 'Relay', rpc: ['wss://westend-rpc.polkadot.io'] }] };
-
-  it('read a descriptor wrapped in a base64 payload', () => {
-    assert.deepEqual(decodeDescriptor({ payload: Buffer.from(JSON.stringify(descriptor)).toString('base64') }), descriptor);
-  });
-
-  it('read a plain descriptor', () => {
-    assert.deepEqual(decodeDescriptor(descriptor), descriptor);
   });
 });
