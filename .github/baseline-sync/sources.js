@@ -4,9 +4,11 @@ import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fetchWithRetries } from '../actions/env-manager/http.js';
+import { githubReleases } from '../actions/env-manager/releases.js';
 import { dockerHubRepository, parseLsRemoteTags, SDK_REPO } from './versions.js';
 
 export function liveSources({ token }) {
+  const releases = githubReleases(token);
   const cache = new Map();
   function once(key, load) {
     if (!cache.has(key)) cache.set(key, load());
@@ -19,7 +21,7 @@ export function liveSources({ token }) {
     readDubVersion: (url) => fetchDubVersion(url),
     loadSdkTags: () => once('sdk tags', fetchSdkTags),
     hasImage: (image, tag) => once(`image ${image}:${tag}`, () => checkDockerHubTag(image, tag)),
-    loadReleases: (repo) => once(`releases ${repo}`, () => fetchReleases(repo, token)),
+    loadReleases: (repo) => once(`releases ${repo}`, () => releases.listReleases(repo)),
   };
 }
 
@@ -83,18 +85,4 @@ async function checkDockerHubTag(image, tag) {
   if (response.status === 404) return false;
   if (!response.ok) throw new Error(`${url} returned ${response.status}`);
   return true;
-}
-
-// The repository's newest 100 releases, without drafts and pre-releases.
-async function fetchReleases(repo, token) {
-  const releases = await fetchJson(`https://api.github.com/repos/${repo}/releases?per_page=100`, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
-  return releases
-    .filter((release) => !release.draft && !release.prerelease)
-    .map((release) => ({ tag: release.tag_name, assets: release.assets.map((asset) => asset.name) }));
 }
