@@ -1,11 +1,8 @@
 // Decides what each pinned item of an environment moves to. A fork follows what its live network
 // runs; a genesis environment follows the newest upstream releases. Programs whose images
 // env-manager pulls move only to a release whose image exists.
-import { assetStem, imageTagForRelease, imageTagOf } from '../actions/env-manager/definition.js';
-import { compareTags, findTagsAtCommit, githubRepository, isStableTag, parseCommit, sortNewestFirst, tagShape } from './versions.js';
-
-const SDK_REPO_URL = 'github.com/paritytech/polkadot-sdk';
-const DUB_SATELLITES = ['dub', 'dub-chain-writer', 'dub-invite-pool'];
+import { assetStem, DUB_SATELLITES, imageTagForRelease, imageTagOf } from '../actions/env-manager/definition.js';
+import { compareTags, findTagsAtCommit, githubRepository, isStableTag, parseCommit, SDK_REPO, sortNewestFirst, tagShape } from './versions.js';
 
 // The public RPC of each chain that the Westend forks without a stack descriptor run.
 const WESTEND_RPCS = {
@@ -61,29 +58,35 @@ function satelliteEntries(definition) {
   return (definition.satellites ?? []).map((satellite, index) => ({ satellite, path: ['satellites', index] }));
 }
 
-// The chains whose node is a polkadot-sdk release: each becomes an item with the image and the
-// YAML value to set.
+// An item is what the scan pins: its label, its current version, the image whose tag
+// `imageTagFor(release)` env-manager pulls, and `changesFor(release)`, the YAML values to set.
 function sdkNodeItems(definition) {
   return chainEntries(definition)
-    .filter(({ chain }) => chain.program?.repo_url === SDK_REPO_URL)
+    .filter(({ chain }) => chain.program?.repo_url === `github.com/${SDK_REPO}`)
     .map((entry) => ({
       entry,
       label: `${entry.chain.chain} (${entry.chain.program.name})`,
       current: entry.chain.program.version,
       image: entry.chain.program.image,
+      imageTagFor: imageTagOf,
       changesFor: (tag) => [{ path: [...entry.path, 'program', 'version'], from: entry.chain.program.version, to: tag }],
     }));
 }
 
-function ethRpcItem({ satellite, path }) {
+// One item for satellites that run the same release, such as eth-rpc alone or the DUB satellites.
+function imageSatelliteItem(entries) {
+  const [{ satellite }] = entries;
   return {
-    label: satellite.name,
+    label: entries.map((entry) => entry.satellite.name).join(', '),
     current: satellite.version,
+    repoUrl: satellite.repo_url,
     image: satellite.image,
-    changesFor: (tag) => [
-      { path: [...path, 'version'], from: satellite.version, to: tag },
-      { path: [...path, 'image_tag'], from: satellite.image_tag, to: imageTagOf(tag) },
-    ],
+    imageTagFor: (tag) => imageTagForRelease(satellite, tag),
+    changesFor: (tag) =>
+      entries.flatMap((entry) => [
+        { path: [...entry.path, 'version'], from: entry.satellite.version, to: tag },
+        { path: [...entry.path, 'image_tag'], from: entry.satellite.image_tag, to: imageTagForRelease(entry.satellite, tag) },
+      ]),
   };
 }
 
@@ -124,9 +127,11 @@ async function readNetwork(definition, sources) {
 // The satellites the sync pins; others are third-party programs or scripts that stay as pinned.
 function findSyncedSatellites(definition) {
   const satellites = satelliteEntries(definition);
+  const ethRpc = satellites.filter(({ satellite }) => satellite.name === 'eth-rpc');
+  const dub = satellites.filter(({ satellite }) => DUB_SATELLITES.includes(satellite.name));
   return {
-    ethRpc: satellites.find(({ satellite }) => satellite.name === 'eth-rpc'),
-    dub: satellites.filter(({ satellite }) => DUB_SATELLITES.includes(satellite.name)),
+    ethRpc: ethRpc.length ? imageSatelliteItem(ethRpc) : null,
+    dub: dub.length ? imageSatelliteItem(dub) : null,
     storageProvider: satellites.find(({ satellite }) => satellite.name === 'storage-provider'),
   };
 }
@@ -137,8 +142,8 @@ async function scanFork(definition, network, sources) {
     ...sdkNodeItems(definition).map((item) =>
       followLiveSdkRelease(item, () => sources.readNodeVersion(network.rpcUrlsOf(item.entry)), sources),
     ),
-    ...(ethRpc ? [followLiveSdkRelease(ethRpcItem(ethRpc), () => sources.readEthRpcVersion(network.serviceUrl('eth-rpc')), sources)] : []),
-    ...(dub.length ? [followLiveDub(dub, network, sources)] : []),
+    ...(ethRpc ? [followLiveSdkRelease(ethRpc, () => sources.readEthRpcVersion(network.serviceUrl('eth-rpc')), sources)] : []),
+    ...(dub ? [followLiveDub(dub, network, sources)] : []),
     ...(storageProvider
       ? [
           finding(
@@ -165,45 +170,30 @@ async function followLiveSdkRelease(item, readVersion, sources) {
     }
     const evidence = `live runs ${version} (${tags.join(', ')})`;
     if (tags.includes(item.current)) return finding(item.label, item.current, 'match', evidence);
-    const tag = await findFirstWithImage(sortNewestFirst(tags.filter(isStableTag)), item.image, sources);
+    const tag = await findFirstWithImage(sortNewestFirst(tags.filter(isStableTag)), item, sources);
     if (!tag) return finding(item.label, item.current, 'kept', `${evidence}, which has no image`);
     return finding(item.label, item.current, 'change', evidence, tag, item.changesFor(tag));
   });
 }
 
-async function findFirstWithImage(tags, image, sources) {
+async function findFirstWithImage(tags, item, sources) {
   for (const tag of tags) {
-    if (await sources.hasImage(image, imageTagOf(tag))) return tag;
+    if (await sources.hasImage(item.image, item.imageTagFor(tag))) return tag;
   }
   return null;
 }
 
-function dubLabel(entries) {
-  return entries.map(({ satellite }) => satellite.name).join(', ');
-}
-
 // DUB's version endpoint reports 0.10.0 for the release v0.10.0.
-async function followLiveDub(entries, network, sources) {
-  const label = dubLabel(entries);
-  const current = entries[0].satellite.version;
-  return guard(label, current, async () => {
+async function followLiveDub(item, network, sources) {
+  return guard(item.label, item.current, async () => {
     const tag = `v${await sources.readDubVersion(network.serviceUrl('dub'))}`;
     const evidence = `live runs ${tag}`;
-    if (tag === current) return finding(label, current, 'match', evidence);
-    const { satellite } = entries[0];
-    const imageTag = imageTagForRelease(satellite, tag);
-    if (!(await sources.hasImage(satellite.image, imageTag))) {
-      return finding(label, current, 'kept', `${evidence}, which has no image ${satellite.image}:${imageTag}`);
+    if (tag === item.current) return finding(item.label, item.current, 'match', evidence);
+    if (!(await sources.hasImage(item.image, item.imageTagFor(tag)))) {
+      return finding(item.label, item.current, 'kept', `${evidence}, which has no image ${item.image}:${item.imageTagFor(tag)}`);
     }
-    return finding(label, current, 'change', evidence, tag, dubChanges(entries, tag));
+    return finding(item.label, item.current, 'change', evidence, tag, item.changesFor(tag));
   });
-}
-
-function dubChanges(entries, tag) {
-  return entries.flatMap(({ satellite, path }) => [
-    { path: [...path, 'version'], from: satellite.version, to: tag },
-    { path: [...path, 'image_tag'], from: satellite.image_tag, to: imageTagForRelease(satellite, tag) },
-  ]);
 }
 
 async function scanGenesis(definition, sources) {
@@ -213,8 +203,8 @@ async function scanGenesis(definition, sources) {
     ...chainEntries(definition)
       .filter(({ chain }) => chain.runtime)
       .map((entry) => pinNewestRuntime(entry, sources)),
-    ...(ethRpc ? [pinNewestSdkRelease(ethRpcItem(ethRpc), sources)] : []),
-    ...(dub.length ? [pinNewestDub(dub, sources)] : []),
+    ...(ethRpc ? [pinNewestSdkRelease(ethRpc, sources)] : []),
+    ...(dub ? [pinNewestImageRelease(dub, sources)] : []),
     ...(storageProvider ? [pinNewestStorageProvider(storageProvider, sources)] : []),
   ]);
 }
@@ -241,7 +231,7 @@ async function pinNewestSdkRelease(item, sources) {
   }
   return guard(item.label, item.current, async () => {
     const tags = [...(await sources.loadSdkTags()).values()].flat().filter(isStableTag);
-    return pinNewest(item, tags, 'polkadot-sdk stable release with an image', (tag) => sources.hasImage(item.image, imageTagOf(tag)));
+    return pinNewest(item, tags, 'polkadot-sdk stable release with an image', (tag) => sources.hasImage(item.image, item.imageTagFor(tag)));
   });
 }
 
@@ -264,16 +254,15 @@ async function pinNewestRuntime({ chain, path }, sources) {
   });
 }
 
-async function pinNewestDub(entries, sources) {
-  const { satellite } = entries[0];
-  const item = { label: dubLabel(entries), current: satellite.version, changesFor: (tag) => dubChanges(entries, tag) };
+// Moves the item to the newest release of its repository with the same tag shape and an image.
+async function pinNewestImageRelease(item, sources) {
   return guard(item.label, item.current, async () => {
-    const releases = await loadSameShapeReleases(githubRepository(satellite.repo_url), satellite.version, sources);
+    const releases = await loadSameShapeReleases(githubRepository(item.repoUrl), item.current, sources);
     return pinNewest(
       item,
       releases.map((release) => release.tag),
       'release with an image',
-      (tag) => sources.hasImage(satellite.image, imageTagForRelease(satellite, tag)),
+      (tag) => sources.hasImage(item.image, item.imageTagFor(tag)),
     );
   });
 }

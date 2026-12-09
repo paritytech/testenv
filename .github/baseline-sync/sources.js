@@ -4,9 +4,7 @@ import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fetchWithRetries } from '../actions/env-manager/http.js';
-import { dockerHubRepository, parseLsRemoteTags } from './versions.js';
-
-const SDK_REPO_URL = 'https://github.com/paritytech/polkadot-sdk';
+import { dockerHubRepository, parseLsRemoteTags, SDK_REPO } from './versions.js';
 
 export function liveSources({ token }) {
   const cache = new Map();
@@ -71,7 +69,8 @@ async function fetchDubVersion(url) {
 
 // Retries once after 5 s, as fetchWithRetries does for HTTP.
 async function fetchSdkTags() {
-  const listTags = () => promisify(execFile)('git', ['ls-remote', '--tags', SDK_REPO_URL], { timeout: 60_000, maxBuffer: 64 << 20 });
+  const listTags = () =>
+    promisify(execFile)('git', ['ls-remote', '--tags', `https://github.com/${SDK_REPO}`], { timeout: 60_000, maxBuffer: 64 << 20 });
   const { stdout } = await listTags().catch(() => sleep(5_000).then(listTags));
   return parseLsRemoteTags(stdout);
 }
