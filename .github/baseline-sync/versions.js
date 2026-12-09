@@ -1,12 +1,12 @@
-// Version strings and release tags: the commit a live node reports, the polkadot-sdk tags at a
-// commit, the shape and order of tags, and where an image or a repository is.
+// Version strings and release tags: the commit a live node or service reports, a repository's
+// tags at a commit, the shape and order of tags, and where an image or a repository is.
 
 export const SDK_REPO = 'paritytech/polkadot-sdk';
 
 // 1.26.0-ab6dc25243a, 1.25.3-weekly2026w48-d14e4e4d325, eth-rpc/stable2611-ab6dc25/x86_64-unknown-linux-gnu/rustc1.93.0
 const COMMIT = /-([0-9a-f]{7,40})(?:\/[^/]+\/rustc\S*)?$/i;
 
-// Returns the commit a node or eth-rpc version ends in, or null when it doesn't end in one.
+// Returns the commit a node, eth-rpc or storage provider version ends in, or null when it doesn't end in one.
 export function parseCommit(version) {
   const match = COMMIT.exec(version.trim());
   return match ? match[1].toLowerCase() : null;

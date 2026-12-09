@@ -278,13 +278,7 @@ describe('a genesis environment', () => {
     satellites: [
       ethRpcSatellite,
       dubSatellite('dub', 'v0.8.0'),
-      {
-        kind: 'program',
-        name: 'storage-provider',
-        version: 'v0.5.2-provider',
-        repo_url: 'github.com/paritytech/web3-storage',
-        env: { VERSION: 'v0.5.2-provider' },
-      },
+      storageProviderSatellite('v0.5.2-provider'),
     ],
   };
   const releases = {

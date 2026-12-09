@@ -1,5 +1,5 @@
-// What the sync reads from outside: stack descriptors, live nodes and services, polkadot-sdk's
-// tags, Docker Hub and GitHub releases. Each lookup runs once per run.
+// What the sync reads from outside: stack descriptors, live nodes and services, a GitHub
+// repository's tags, Docker Hub and GitHub releases. Each lookup runs once per run.
 import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -66,8 +66,9 @@ async function callRpcWithFallback(urls, method) {
 
 // Returns the `version` of the JSON that `path` under the service's URL returns.
 async function fetchServiceVersion(url, path) {
-  const body = await fetchJson(new URL(path, url.endsWith('/') ? url : `${url}/`).href);
-  if (typeof body.version !== 'string') throw new Error(`${url}${path} didn't return a version: ${JSON.stringify(body)}`);
+  const endpoint = new URL(path, url.endsWith('/') ? url : `${url}/`).href;
+  const body = await fetchJson(endpoint);
+  if (typeof body.version !== 'string') throw new Error(`${endpoint} didn't return a version: ${JSON.stringify(body)}`);
   return body.version;
 }
 
