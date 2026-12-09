@@ -1,0 +1,59 @@
+// A client of env-manager's API (paritytech/testenv-manager).
+import { randomUUID } from 'node:crypto';
+import { fetchWithRetries } from './http.js';
+
+export function envManager(baseUrl, apiKey) {
+  const api = `${baseUrl.replace(/\/+$/, '')}/api/v1`;
+  // The instance is owned by the calling workflow run.
+  const owner = `github:${process.env.GITHUB_REPOSITORY ?? 'local'}/${process.env.GITHUB_WORKFLOW ?? ''}#${process.env.GITHUB_RUN_ID ?? '0'}`;
+
+  function call(method, path, { body, headers = {}, attempts, signal } = {}) {
+    return fetchWithRetries(
+      api + path,
+      {
+        method,
+        headers: { 'X-API-Key': apiKey, 'X-EM-Owner': owner, 'Content-Type': 'application/json', ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      { attempts, signal },
+    );
+  }
+
+  async function getJson(path, options) {
+    const response = await call('GET', path, options);
+    if (!response.ok) throw new Error(`GET ${api}${path} returned ${response.status}: ${response.text}`);
+    return JSON.parse(response.text);
+  }
+
+  return {
+    instanceUrl: (id) => `${api}/instance/${id}`,
+    uiUrl: (id) => `${baseUrl.replace(/\/+$/, '')}/#instances/${id}`,
+
+    // The Idempotency-Key makes a retried POST return the instance an earlier attempt created.
+    async spawn(environment, request) {
+      const response = await call('POST', `/instance/${environment}`, {
+        body: request,
+        headers: { 'Idempotency-Key': randomUUID() },
+      });
+      if (!response.ok) {
+        throw new Error(`env-manager rejected the spawn of ${environment} (${response.status}): ${response.text}`);
+      }
+      return JSON.parse(response.text).instance_id;
+    },
+
+    get: (id, options) => getJson(`/instance/${id}`, options),
+
+    fetchEvents: (id, options) => getJson(`/instance/${id}/events`, options),
+
+    // One attempt, so a log that can't be read doesn't delay the delete; the caller prints the answer.
+    fetchLog: (id, component, query, options) => call('GET', `/instance/${id}/logs/${component}${query}`, { ...options, attempts: 1 }),
+
+    async delete(id, { signal } = {}) {
+      const response = await call('DELETE', `/instance/${id}`, { body: { retention_mode: 'delete' }, signal });
+      if (response.ok) return `deleted ${id}`;
+      if (response.status === 404) return `${id} is already deleted`;
+      if (response.status === 409) return `${id} is already being deleted`;
+      throw new Error(`can't delete ${id} (${response.status}): ${response.text}`);
+    },
+  };
+}

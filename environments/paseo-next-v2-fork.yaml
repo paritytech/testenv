@@ -184,22 +184,24 @@ satellites:
     ports: { turn: 3478 }
   - kind: program
     name: dub
-    version: v0.8.3
+    version: v0.10.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
     # The testnet build is the one matching next_people_paseo_runtime v0.3.6.
-    image_tag: v0.8.3-testnet
+    image_tag: v0.10.0-testnet
     extra_args: [--role, all-in-one]
     env:
       DEVICE_ATTESTATION_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/identity
       INDEXER_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/username_indexer
       INVITE_TICKETS_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/invite_tickets
       PEOPLE_RPC_URL: "{{chain.people-next.rpc_ws}}"
+      ASSET_HUB_RPC_URL: "{{chain.asset-hub-next.rpc_ws}}"
       PEOPLE_NETWORK: paseo
       ATTESTER_ACCOUNT: 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY
-      # DUB's published dev pair: the public key cannot be derived from a generated secret.
-      JWT_ED25519_SECRET: "0x0101010101010101010101010101010101010101010101010101010101010101"
-      JWT_ED25519_PUBLIC_KEY: "0x8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
+      # Generated once for testenv: DUB rejects its published dev pair, and a definition
+      # can't derive the public key from a generated secret.
+      JWT_ED25519_SECRET: "0xcc4698051dac8dc479f0cf1e70c0bc7d2efc21eeb39a569bcd88b398c5c56516"
+      JWT_ED25519_PUBLIC_KEY: "0xda0d67d79803b8524b30857ef28dbeb44951c01d11751df3936473684f9d43a2"
       TURN_PROVIDER: coturn
       TURN_REALM: testenv.local
       TURN_SECRET: "{{secret.turn.base64}}"
@@ -212,10 +214,10 @@ satellites:
     depends_on: [dub-db, eturnal]
   - kind: program
     name: dub-chain-writer
-    version: v0.8.3
+    version: v0.10.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
-    image_tag: v0.8.3-testnet
+    image_tag: v0.10.0-testnet
     command: dub
     extra_args: [--role, device-attestation-chain-writer]
     env:
@@ -228,10 +230,10 @@ satellites:
     depends_on: [dub, asset-hub-setup, people-setup]
   - kind: program
     name: dub-invite-pool
-    version: v0.8.3
+    version: v0.10.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
-    image_tag: v0.8.3-testnet
+    image_tag: v0.10.0-testnet
     command: dub
     extra_args: [--role, invite-tickets-pool]
     env:

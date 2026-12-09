@@ -1,0 +1,31 @@
+name: Lint
+
+on:
+  pull_request:
+    paths:
+      - .github/**
+      - scripts/**
+      - environments/**
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: actionlint
+        run: |
+          # rhysd/actionlint 1.7.12
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
+            -color
+
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+
+      # Also checks that every environment is spawned unchanged without override inputs.
+      - name: env-manager action tests
+        run: node --test .github/actions/env-manager/*.test.js
