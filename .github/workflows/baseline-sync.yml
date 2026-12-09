@@ -1,0 +1,110 @@
+name: Baseline sync
+
+# Moves each fork in environments/ to what its live network runs and each genesis environment to
+# the newest upstream releases, through one PR from baseline/sync. The PR merges itself after the
+# fork gate when it changes only forks the gate tests. On a PR that changes the sync, the scan
+# runs without writing and reports in the job summary.
+on:
+  schedule:
+    - cron: "41 */6 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/baseline-sync.yml
+      - .github/baseline-sync/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baseline-sync-${{ github.event.pull_request.number || 'sync' }}
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: node --test .github/baseline-sync/*.test.js
+
+      - name: Scan without writing
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node .github/baseline-sync/main.js --report "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+  sync:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.TESTENV_BOT_APP_ID }}
+          private-key: ${{ secrets.TESTENV_BOT_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # The App's token pushes, so the push and the PR start the fork gate, which GITHUB_TOKEN's don't.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app.outputs.token }}
+
+      - id: scan
+        name: Scan and write the changes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node .github/baseline-sync/main.js --write --report "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # An open PR stays open while an item is unresolved, since the item can be one the PR changes.
+      - name: Open, update or close the sync PR
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          BASE: ${{ github.ref_name }}
+          COMPLETE: ${{ steps.scan.outputs.complete }}
+          AUTO_MERGE: ${{ steps.scan.outputs.auto_merge }}
+          REPORT: ${{ runner.temp }}/report.md
+        run: |
+          pr=$(gh pr list --head baseline/sync --base "$BASE" --state open --json url --jq '.[0].url // empty')
+          if git diff --quiet -- environments; then
+            if [ -n "$pr" ] && [ "$COMPLETE" = true ]; then
+              gh pr close "$pr" --delete-branch --comment "The environments match what the networks run and the newest releases again."
+            fi
+            exit 0
+          fi
+
+          bot="${APP_SLUG}[bot]"
+          git config user.name "$bot"
+          git config user.email "$(gh api "/users/$bot" --jq .id)+$bot@users.noreply.github.com"
+          git switch -C baseline/sync
+          git commit -am "Sync environments to what the networks run"
+          # Each push restarts the fork gate, so push only when the files differ from the PR's.
+          if ! git fetch origin baseline/sync || ! git diff --quiet FETCH_HEAD HEAD; then
+            git push --force origin baseline/sync
+          fi
+
+          if [ -z "$pr" ]; then
+            pr=$(gh pr create --head baseline/sync --base "$BASE" --title "Sync environments to what the networks run" --body-file "$REPORT")
+          else
+            gh pr edit "$pr" --body-file "$REPORT"
+          fi
+          if [ "$AUTO_MERGE" = true ]; then
+            gh pr merge "$pr" --auto --squash
+          elif [ "$(gh pr view "$pr" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
+            gh pr merge "$pr" --disable-auto
+          fi
+
+      - name: Fail when an item is unresolved
+        if: steps.scan.outputs.complete != 'true'
+        run: |
+          echo "::error::the scan couldn't read or attribute every item; the report in the job summary lists them"
+          exit 1
