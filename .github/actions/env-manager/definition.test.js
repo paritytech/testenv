@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyOverrides, OVERRIDE_INPUTS, readYaml } from './definition.js';
+import { applyOverrides, imageTagForRelease, OVERRIDE_INPUTS, readYaml } from './definition.js';
 
 const environments = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../environments');
 
@@ -270,4 +270,11 @@ describe('errors', () => {
       await assert.rejects(override(environment, overrides), message);
     });
   }
+});
+
+describe('imageTagForRelease', () => {
+  it("tag a release with the suffix of the satellite's current image tag", () => {
+    assert.equal(imageTagForRelease({ version: 'v0.8.0', image_tag: 'v0.8.0-testnet' }, 'v0.10.0'), 'v0.10.0-testnet');
+    assert.equal(imageTagForRelease({ version: 'polkadot-stable2609', image_tag: 'stable2609' }, 'polkadot-stable2611'), 'stable2611');
+  });
 });

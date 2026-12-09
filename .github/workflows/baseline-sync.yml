@@ -1,0 +1,125 @@
+name: Baseline sync
+
+# Moves each fork in environments/ to what its live network runs and each genesis environment to
+# the newest upstream releases, through two PRs. The PR from baseline/tested changes the forks
+# fork-gate.yml tests and merges itself after the gate; the PR from baseline/untested changes
+# every other file and waits for a review. On a PR that changes the sync, the scan runs without
+# writing and reports in the job summary.
+on:
+  schedule:
+    - cron: "41 */6 * * *"
+  workflow_dispatch:
+  pull_request:
+    # The sync imports the action's modules and reads which files fork-gate.yml tests.
+    paths:
+      - .github/workflows/baseline-sync.yml
+      - .github/baseline-sync/**
+      - .github/actions/env-manager/*.js
+      - '!.github/actions/env-manager/*.test.js'
+      - .github/workflows/fork-gate.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: baseline-sync-${{ github.event.pull_request.number || 'sync' }}
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan without writing
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/baseline-sync/main.js
+
+  sync:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.TESTENV_BOT_APP_ID }}
+          private-key: ${{ secrets.TESTENV_BOT_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # The App's token pushes, so the push and the PR start the fork gate, which GITHUB_TOKEN's don't.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app.outputs.token }}
+
+      - id: scan
+        name: Scan and write the changes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/baseline-sync/main.js --write --report-dir "$RUNNER_TEMP"
+
+      # A PR stays open while an item of its files is unread, since the item can be one the PR changes.
+      - name: Open, update or close the sync PRs
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          BASE: ${{ github.ref_name }}
+          TESTED_FILES: ${{ steps.scan.outputs.tested_files }}
+          TESTED_COMPLETE: ${{ steps.scan.outputs.tested_complete }}
+          UNTESTED_FILES: ${{ steps.scan.outputs.untested_files }}
+          UNTESTED_COMPLETE: ${{ steps.scan.outputs.untested_complete }}
+        run: |
+          bot="${APP_SLUG}[bot]"
+          git config user.name "$bot"
+          git config user.email "$(gh api "/users/$bot" --jq .id)+$bot@users.noreply.github.com"
+
+          # Commits the changed `files` on baseline/<kind> from the checked-out commit, and opens,
+          # updates or closes that branch's PR. Only the tested PR merges itself.
+          sync_branch() {
+            local kind=$1 files=$2 complete=$3 title=$4
+            local branch="baseline/$kind" report="$RUNNER_TEMP/$kind.md" pr
+            # Only the bot's own PRs from this repository: a fork can open a PR from a branch of the same name.
+            pr=$(gh pr list --head "$branch" --base "$BASE" --app "$APP_SLUG" --state open --json url,isCrossRepository \
+              --jq 'map(select(.isCrossRepository | not)) | .[0].url // empty')
+            if [ -z "$files" ]; then
+              if [ -n "$pr" ] && [ "$complete" = true ]; then
+                gh pr close "$pr" --delete-branch --comment "These environments match what the networks run and the newest releases again."
+              fi
+              return
+            fi
+
+            local paths
+            read -ra paths <<< "$files"
+            git switch --quiet -C "$branch" "$GITHUB_SHA"
+            git add -- "${paths[@]}"
+            git commit --quiet -m "$title"
+            # Each push restarts the fork gate, so push only when the files differ from the PR's.
+            if ! git fetch --quiet origin "$branch" || ! git diff --quiet FETCH_HEAD HEAD; then
+              git push --force origin "$branch"
+            fi
+            # The other branch's changes remain in the working tree.
+            git switch --quiet --detach "$GITHUB_SHA"
+
+            if [ -z "$pr" ]; then
+              pr=$(gh pr create --head "$branch" --base "$BASE" --title "$title" --body-file "$report")
+            else
+              gh pr edit "$pr" --body-file "$report"
+            fi
+            if [ "$kind" = tested ]; then
+              gh pr merge "$pr" --auto --squash
+            fi
+          }
+
+          sync_branch tested "$TESTED_FILES" "$TESTED_COMPLETE" "Sync the gated forks to what their networks run"
+          sync_branch untested "$UNTESTED_FILES" "$UNTESTED_COMPLETE" "Sync the untested environments to the networks and the newest releases"
+
+      - name: Fail when a source is unread
+        if: steps.scan.outputs.complete != 'true'
+        run: |
+          echo "::error::the scan couldn't read every source after a retry; the reports in the job summary list them"
+          exit 1

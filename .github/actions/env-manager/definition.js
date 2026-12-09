@@ -2,6 +2,9 @@
 // override inputs applied. action.yml describes the forms each input accepts.
 import { execFileSync } from 'node:child_process';
 
+// The satellites that run releases of the device uniqueness backend (DUB).
+export const DUB_SATELLITES = ['dub', 'dub-chain-writer', 'dub-invite-pool'];
+
 // Each override input: the forms of value it accepts, and how a value changes the definition.
 // `apply` returns what it set, for the log.
 const INPUTS = {
@@ -14,10 +17,7 @@ const INPUTS = {
   runtime_bulletin: { forms: ['release', 'asset'], apply: setRuntime('Bulletin') },
   runtime_web3_storage: { forms: ['release', 'asset'], apply: setRuntime('Web3Storage') },
   service_eth_rpc: { forms: ['release', 'image'], apply: setImageService(['eth-rpc']) },
-  service_device_uniqueness_backend: {
-    forms: ['release', 'image'],
-    apply: setImageService(['dub', 'dub-chain-writer', 'dub-invite-pool']),
-  },
+  service_device_uniqueness_backend: { forms: ['release', 'image'], apply: setImageService(DUB_SATELLITES) },
   service_storage_provider_node: { forms: ['release'], apply: setStorageProvider },
 };
 
@@ -114,7 +114,7 @@ function chainsOf(definition) {
 
 // env-manager tags a program's image with its version minus a leading "polkadot-", the way
 // parity tags the images of a polkadot-sdk release.
-function imageTagOf(version) {
+export function imageTagOf(version) {
   return version.replace(/^polkadot-/, '');
 }
 
@@ -154,7 +154,7 @@ function setRuntime(role) {
 }
 
 // env-manager finds a runtime by the asset's name without its encoding (".compact.compressed.wasm").
-function assetStem(file) {
+export function assetStem(file) {
   return file.replace(/(\.compact)?(\.compressed)?\.wasm$/, '');
 }
 
@@ -212,7 +212,7 @@ function setImageService(names) {
 
 // A definition tags a satellite's image with its version, minus a leading "polkadot-", plus a
 // suffix such as DUB's "-testnet"; the image of another release contains that suffix.
-function imageTagForRelease(satellite, tag) {
+export function imageTagForRelease(satellite, tag) {
   const versionTag = imageTagOf(satellite.version);
   const suffix = satellite.image_tag?.startsWith(versionTag) ? satellite.image_tag.slice(versionTag.length) : '';
   return imageTagOf(tag) + suffix;
