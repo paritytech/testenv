@@ -1,16 +1,10 @@
 name: Fork gate
 
 # Runs polkadot-pop-e2e's chain tests against this PR's definition of each fork it changes,
-# spawned on the deployed env-manager.
+# spawned on the deployed env-manager. It runs on every PR so that `gate result`, the check
+# main requires, always reports.
 on:
   pull_request:
-    paths:
-      - environments/previewnet-fork.yaml
-      - environments/paseo-next-v2-fork.yaml
-      - environments/westend-stack-fork.yaml
-      - .github/workflows/fork-gate.yml
-      - .github/actions/env-manager/**
-      - '!.github/actions/env-manager/*.test.js'
 
 permissions:
   contents: read
@@ -91,3 +85,16 @@ jobs:
         with:
           network: ${{ matrix.network }}
           stack_url: ${{ steps.fork.outputs.stack_url }}
+
+  result:
+    name: gate result
+    needs: [networks, gate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NETWORKS: ${{ needs.networks.result }}
+          GATE: ${{ needs.gate.result }}
+        run: |
+          echo "networks: $NETWORKS, gate: $GATE"
+          [ "$NETWORKS" = success ] && { [ "$GATE" = success ] || [ "$GATE" = skipped ]; }
