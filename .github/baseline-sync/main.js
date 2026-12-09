@@ -1,17 +1,22 @@
 // Scans every environment of environments/ and prints a report per sync branch: baseline/tested
 // has the files fork-gate.yml tests, baseline/untested the others. `--write` writes the changes
 // into the files, `--report-dir <dir>` writes each branch's report to <dir>/<branch>.md. In a
-// workflow it sets, per branch, `<branch>_files`, the changed files, and `<branch>_complete`, true
-// when every item of the branch's files was read; `complete` is the same for all files.
+// workflow it also appends the reports to the job summary and sets, per branch, `<branch>_files`,
+// the changed files, and `<branch>_complete`, true when every item of the branch's files was
+// read; `complete` is the same for all files.
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readYaml } from '../actions/env-manager/definition.js';
+import { appendSummary, setOutput } from '../actions/env-manager/runner.js';
 import { applyChanges } from './edit.js';
 import { scanEnvironment } from './scan.js';
 import { liveSources } from './sources.js';
+
+// Outside a workflow, the runner's files don't exist.
+const inWorkflow = Boolean(process.env.GITHUB_OUTPUT);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -79,14 +84,14 @@ const branches = {
   tested: results.filter(({ file }) => gatedFiles.includes(file)),
   untested: results.filter(({ file }) => !gatedFiles.includes(file)),
 };
-const outputs = [`complete=${results.every(isComplete)}`];
+if (inWorkflow) setOutput('complete', results.every(isComplete));
 for (const [branch, branchResults] of Object.entries(branches)) {
   const report = renderReport(branch, branchResults);
   console.log(`baseline/${branch}\n\n${report}\n`);
   if (options['report-dir']) writeFileSync(path.join(options['report-dir'], `${branch}.md`), `${report}\n`);
-  outputs.push(
-    `${branch}_files=${branchResults.filter(hasChanges).map(({ file }) => file).join(' ')}`,
-    `${branch}_complete=${branchResults.every(isComplete)}`,
-  );
+  if (inWorkflow) {
+    appendSummary(`## baseline/${branch}\n\n${report}\n`);
+    setOutput(`${branch}_files`, branchResults.filter(hasChanges).map(({ file }) => file).join(' '));
+    setOutput(`${branch}_complete`, branchResults.every(isComplete));
+  }
 }
-if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join('\n')}\n`);

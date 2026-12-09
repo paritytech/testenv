@@ -37,9 +37,7 @@ jobs:
       - name: Scan without writing
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          node .github/baseline-sync/main.js --report-dir "$RUNNER_TEMP"
-          cat "$RUNNER_TEMP/tested.md" "$RUNNER_TEMP/untested.md" >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/baseline-sync/main.js
 
   sync:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
@@ -63,9 +61,7 @@ jobs:
         name: Scan and write the changes
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          node .github/baseline-sync/main.js --write --report-dir "$RUNNER_TEMP"
-          cat "$RUNNER_TEMP/tested.md" "$RUNNER_TEMP/untested.md" >> "$GITHUB_STEP_SUMMARY"
+        run: node .github/baseline-sync/main.js --write --report-dir "$RUNNER_TEMP"
 
       # A PR stays open while an item of its files is unread, since the item can be one the PR changes.
       - name: Open, update or close the sync PRs
