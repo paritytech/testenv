@@ -253,7 +253,7 @@ satellites:
     name: storage-provider
     # The provider release live previewnet runs: it has to read the Web3 Storage runtime the
     # fork copies from live. Published only as an x86_64 glibc tarball.
-    version: &provider-version v0.5.2-provider
+    version: &provider-version v0.5.3-provider
     repo_url: github.com/paritytech/web3-storage
     image: docker.io/library/node
     image_tag: 22.23.4-bookworm
