@@ -80,7 +80,7 @@ jobs:
             exit 1
           fi
 
-      - uses: paritytech/polkadot-pop-e2e/.github/actions/chain-tests@chain-tests-action
+      - uses: paritytech/polkadot-pop-e2e/.github/actions/chain-tests@afa368221f7f1281b40e54c24e9d6cab51d5d479 # main
         timeout-minutes: 25
         with:
           network: ${{ matrix.network }}
