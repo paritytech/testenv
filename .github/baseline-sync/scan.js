@@ -1,17 +1,8 @@
 // Decides what each pinned item of an environment moves to. A fork follows what its live network
 // runs; a genesis environment follows the newest upstream releases. Programs whose images
 // env-manager pulls move only to a release whose image exists.
-import {
-  compareTags,
-  findTagsAtCommit,
-  githubRepository,
-  imageTagForRelease,
-  imageTagOf,
-  isStableTag,
-  parseCommit,
-  sortNewestFirst,
-  tagShape,
-} from './versions.js';
+import { assetStem, imageTagForRelease, imageTagOf } from '../actions/env-manager/definition.js';
+import { compareTags, findTagsAtCommit, githubRepository, isStableTag, parseCommit, sortNewestFirst, tagShape } from './versions.js';
 
 const SDK_REPO_URL = 'github.com/paritytech/polkadot-sdk';
 const DUB_SATELLITES = ['dub', 'dub-chain-writer', 'dub-invite-pool'];
@@ -251,11 +242,6 @@ async function pinNewestSdkRelease(item, sources) {
     const tags = [...(await sources.loadSdkTags()).values()].flat().filter(isStableTag);
     return pinNewest(item, tags, 'polkadot-sdk stable release with an image', (tag) => sources.hasImage(item.image, imageTagOf(tag)));
   });
-}
-
-// env-manager finds a runtime by the asset's name without its encoding (".compact.compressed.wasm").
-function assetStem(file) {
-  return file.replace(/(\.compact)?(\.compressed)?\.wasm$/, '');
 }
 
 // Releases of `repo` with tags of the same shape as `current`.

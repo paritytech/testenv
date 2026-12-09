@@ -114,7 +114,7 @@ function chainsOf(definition) {
 
 // env-manager tags a program's image with its version minus a leading "polkadot-", the way
 // parity tags the images of a polkadot-sdk release.
-function imageTagOf(version) {
+export function imageTagOf(version) {
   return version.replace(/^polkadot-/, '');
 }
 
@@ -154,7 +154,7 @@ function setRuntime(role) {
 }
 
 // env-manager finds a runtime by the asset's name without its encoding (".compact.compressed.wasm").
-function assetStem(file) {
+export function assetStem(file) {
   return file.replace(/(\.compact)?(\.compressed)?\.wasm$/, '');
 }
 
@@ -212,7 +212,7 @@ function setImageService(names) {
 
 // A definition tags a satellite's image with its version, minus a leading "polkadot-", plus a
 // suffix such as DUB's "-testnet"; the image of another release contains that suffix.
-function imageTagForRelease(satellite, tag) {
+export function imageTagForRelease(satellite, tag) {
   const versionTag = imageTagOf(satellite.version);
   const suffix = satellite.image_tag?.startsWith(versionTag) ? satellite.image_tag.slice(versionTag.length) : '';
   return imageTagOf(tag) + suffix;

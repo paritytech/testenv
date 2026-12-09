@@ -1,5 +1,5 @@
 // Version strings and release tags: the commit a live node reports, the polkadot-sdk tags at a
-// commit, the shape and order of tags, and the image tags env-manager pulls.
+// commit, the shape and order of tags, and where an image or a repository is.
 
 // 1.26.0-ab6dc25243a, 1.25.3-weekly2026w48-d14e4e4d325, eth-rpc/stable2611-ab6dc25/x86_64-unknown-linux-gnu/rustc1.93.0
 const COMMIT = /-([0-9a-f]{7,40})(?:\/[^/]+\/rustc\S*)?$/i;
@@ -50,21 +50,6 @@ export function compareTags(left, right) {
 
 export function sortNewestFirst(tags) {
   return [...tags].sort((left, right) => compareTags(right, left));
-}
-
-// env-manager tags a program's image with its version minus a leading "polkadot-", the way
-// parity tags the images of a polkadot-sdk release.
-export function imageTagOf(version) {
-  return version.replace(/^polkadot-/, '');
-}
-
-// The image tag of a satellite's release `tag`: the tag minus a leading "polkadot-", plus the
-// suffix the satellite's current image tag has after its version, such as DUB's "-testnet".
-// The env-manager action's definition.js applies the same rule to an override.
-export function imageTagForRelease(satellite, tag) {
-  const versionTag = imageTagOf(satellite.version);
-  const suffix = satellite.image_tag?.startsWith(versionTag) ? satellite.image_tag.slice(versionTag.length) : '';
-  return imageTagOf(tag) + suffix;
 }
 
 // Returns <namespace>/<repository> of an image on Docker Hub, or null for another registry.

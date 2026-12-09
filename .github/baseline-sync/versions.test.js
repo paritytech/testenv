@@ -1,16 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { imageTagForRelease } from '../actions/env-manager/definition.js';
 import { decodeDescriptor } from './sources.js';
-import {
-  dockerHubRepository,
-  findTagsAtCommit,
-  imageTagForRelease,
-  isStableTag,
-  parseCommit,
-  parseLsRemoteTags,
-  sortNewestFirst,
-  tagShape,
-} from './versions.js';
+import { dockerHubRepository, findTagsAtCommit, isStableTag, parseCommit, parseLsRemoteTags, sortNewestFirst, tagShape } from './versions.js';
 
 describe('live versions', () => {
   it('end in the commit of the build', () => {
