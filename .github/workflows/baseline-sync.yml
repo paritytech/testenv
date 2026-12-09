@@ -1,9 +1,10 @@
 name: Baseline sync
 
 # Moves each fork in environments/ to what its live network runs and each genesis environment to
-# the newest upstream releases, through one PR from baseline/sync. The PR merges itself after the
-# fork gate when it changes only forks the gate tests. On a PR that changes the sync, the scan
-# runs without writing and reports in the job summary.
+# the newest upstream releases, through two PRs. The PR from baseline/tested changes the forks
+# fork-gate.yml tests and merges itself after the gate; the PR from baseline/untested changes
+# every other file and waits for a review. On a PR that changes the sync, the scan runs without
+# writing and reports in the job summary.
 on:
   schedule:
     - cron: "41 */6 * * *"
@@ -35,8 +36,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node .github/baseline-sync/main.js --report "$RUNNER_TEMP/report.md"
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          node .github/baseline-sync/main.js --report-dir "$RUNNER_TEMP"
+          cat "$RUNNER_TEMP/tested.md" "$RUNNER_TEMP/untested.md" >> "$GITHUB_STEP_SUMMARY"
 
   sync:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)
@@ -61,50 +62,64 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node .github/baseline-sync/main.js --write --report "$RUNNER_TEMP/report.md"
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          node .github/baseline-sync/main.js --write --report-dir "$RUNNER_TEMP"
+          cat "$RUNNER_TEMP/tested.md" "$RUNNER_TEMP/untested.md" >> "$GITHUB_STEP_SUMMARY"
 
-      # An open PR stays open while an item is unresolved, since the item can be one the PR changes.
-      - name: Open, update or close the sync PR
+      # A PR stays open while an item of its files is unread, since the item can be one the PR changes.
+      - name: Open, update or close the sync PRs
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           BASE: ${{ github.ref_name }}
-          COMPLETE: ${{ steps.scan.outputs.complete }}
-          AUTO_MERGE: ${{ steps.scan.outputs.auto_merge }}
-          REPORT: ${{ runner.temp }}/report.md
+          TESTED_FILES: ${{ steps.scan.outputs.tested_files }}
+          TESTED_COMPLETE: ${{ steps.scan.outputs.tested_complete }}
+          UNTESTED_FILES: ${{ steps.scan.outputs.untested_files }}
+          UNTESTED_COMPLETE: ${{ steps.scan.outputs.untested_complete }}
         run: |
-          pr=$(gh pr list --head baseline/sync --base "$BASE" --state open --json url --jq '.[0].url // empty')
-          if git diff --quiet -- environments; then
-            if [ -n "$pr" ] && [ "$COMPLETE" = true ]; then
-              gh pr close "$pr" --delete-branch --comment "The environments match what the networks run and the newest releases again."
-            fi
-            exit 0
-          fi
-
           bot="${APP_SLUG}[bot]"
           git config user.name "$bot"
           git config user.email "$(gh api "/users/$bot" --jq .id)+$bot@users.noreply.github.com"
-          git switch -C baseline/sync
-          git commit -am "Sync environments to what the networks run"
-          # Each push restarts the fork gate, so push only when the files differ from the PR's.
-          if ! git fetch origin baseline/sync || ! git diff --quiet FETCH_HEAD HEAD; then
-            git push --force origin baseline/sync
-          fi
 
-          if [ -z "$pr" ]; then
-            pr=$(gh pr create --head baseline/sync --base "$BASE" --title "Sync environments to what the networks run" --body-file "$REPORT")
-          else
-            gh pr edit "$pr" --body-file "$REPORT"
-          fi
-          if [ "$AUTO_MERGE" = true ]; then
-            gh pr merge "$pr" --auto --squash
-          elif [ "$(gh pr view "$pr" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
-            gh pr merge "$pr" --disable-auto
-          fi
+          # Commits the changed `files` on baseline/<kind> from the checked-out commit, and opens,
+          # updates or closes that branch's PR. Only the tested PR merges itself.
+          sync_branch() {
+            local kind=$1 files=$2 complete=$3 title=$4
+            local branch="baseline/$kind" report="$RUNNER_TEMP/$kind.md" pr
+            pr=$(gh pr list --head "$branch" --base "$BASE" --state open --json url --jq '.[0].url // empty')
+            if [ -z "$files" ]; then
+              if [ -n "$pr" ] && [ "$complete" = true ]; then
+                gh pr close "$pr" --delete-branch --comment "These environments match what the networks run and the newest releases again."
+              fi
+              return
+            fi
 
-      - name: Fail when an item is unresolved
+            local paths
+            read -ra paths <<< "$files"
+            git switch --quiet -C "$branch" "$GITHUB_SHA"
+            git add -- "${paths[@]}"
+            git commit --quiet -m "$title"
+            # Each push restarts the fork gate, so push only when the files differ from the PR's.
+            if ! git fetch --quiet origin "$branch" || ! git diff --quiet FETCH_HEAD HEAD; then
+              git push --force origin "$branch"
+            fi
+            # The other branch's changes remain in the working tree.
+            git switch --quiet --detach "$GITHUB_SHA"
+
+            if [ -z "$pr" ]; then
+              pr=$(gh pr create --head "$branch" --base "$BASE" --title "$title" --body-file "$report")
+            else
+              gh pr edit "$pr" --body-file "$report"
+            fi
+            if [ "$kind" = tested ]; then
+              gh pr merge "$pr" --auto --squash
+            fi
+          }
+
+          sync_branch tested "$TESTED_FILES" "$TESTED_COMPLETE" "Sync the gated forks to what their networks run"
+          sync_branch untested "$UNTESTED_FILES" "$UNTESTED_COMPLETE" "Sync the untested environments to the networks and the newest releases"
+
+      - name: Fail when a source is unread
         if: steps.scan.outputs.complete != 'true'
         run: |
-          echo "::error::the scan couldn't read or attribute every item; the report in the job summary lists them"
+          echo "::error::the scan couldn't read every source after a retry; the reports in the job summary list them"
           exit 1

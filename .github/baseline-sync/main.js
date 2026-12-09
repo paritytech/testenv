@@ -1,7 +1,8 @@
-// Scans every environment of environments/ and prints the report. `--write` writes the changes into
-// the files, `--report <file>` also writes the report to the file. In a workflow it sets the
-// outputs `complete`, true when every item is resolved, and `auto_merge`, true when only forks
-// that fork-gate.yml tests change.
+// Scans every environment of environments/ and prints a report per sync branch: baseline/tested
+// has the files fork-gate.yml tests, baseline/untested the others. `--write` writes the changes
+// into the files, `--report-dir <dir>` writes each branch's report to <dir>/<branch>.md. In a
+// workflow it sets, per branch, `<branch>_files`, the changed files, and `<branch>_complete`, true
+// when every item of the branch's files was read; `complete` is the same for all files.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -31,21 +32,33 @@ function readGatedFiles() {
   return Object.values(groups).flat();
 }
 
-function renderReport(results, ungatedFiles, unresolvedCount) {
+const BRANCH_INTROS = {
+  tested: () => 'The fork gate tests these files, so this PR merges itself once the gate passes.',
+  untested: (changedFiles) => `No gate test covers ${changedFiles.join(', ') || 'these files'}, so this PR waits for a review.`,
+};
+
+function isComplete({ findings }) {
+  return findings.every((finding) => finding.outcome !== 'unresolved');
+}
+
+function hasChanges({ findings }) {
+  return findings.some((finding) => finding.changes.length);
+}
+
+function renderReport(branch, results) {
   const sections = results.map(({ file, source, findings }) =>
     [`**${path.basename(file, '.yaml')}** follows ${source}`, ...findings.map((finding) => FINDING_LINES[finding.outcome](finding))].join('\n'),
   );
-  const notes = [];
-  if (ungatedFiles.length) notes.push(`No gate test covers ${ungatedFiles.join(', ')}, so a PR with these changes waits for a review.`);
-  if (unresolvedCount) notes.push(`Unresolved items: ${unresolvedCount}, so the sync job fails after the PR step.`);
+  const unresolvedCount = results.flatMap(({ findings }) => findings).filter((finding) => finding.outcome === 'unresolved').length;
   return [
     'Each fork follows what its live network runs, and each genesis environment the newest upstream releases.',
+    BRANCH_INTROS[branch](results.filter(hasChanges).map(({ file }) => file)),
     ...sections,
-    ...notes,
+    ...(unresolvedCount ? [`Unresolved items: ${unresolvedCount}, so the sync job fails after the PR steps.`] : []),
   ].join('\n\n');
 }
 
-const { values: options } = parseArgs({ options: { write: { type: 'boolean' }, report: { type: 'string' } } });
+const { values: options } = parseArgs({ options: { write: { type: 'boolean' }, 'report-dir': { type: 'string' } } });
 const sources = liveSources({ token: process.env.GITHUB_TOKEN });
 const files = readdirSync(path.join(root, 'environments'))
   .filter((name) => name.endsWith('.yaml'))
@@ -55,20 +68,25 @@ const results = await Promise.all(
   files.map(async (file) => ({ file, ...(await scanEnvironment(readYaml(path.join(root, file)), sources)) })),
 );
 
-const changedResults = results.filter(({ findings }) => findings.some((finding) => finding.changes.length));
 if (options.write) {
-  for (const { file, findings } of changedResults) applyChanges(path.join(root, file), findings.flatMap((finding) => finding.changes));
+  for (const { file, findings } of results.filter(hasChanges)) {
+    applyChanges(path.join(root, file), findings.flatMap((finding) => finding.changes));
+  }
 }
-const gatedFiles = readGatedFiles();
-const ungatedFiles = changedResults.map(({ file }) => file).filter((file) => !gatedFiles.includes(file));
-const unresolvedCount = results.flatMap(({ findings }) => findings).filter((finding) => finding.outcome === 'unresolved').length;
 
-const report = renderReport(results, ungatedFiles, unresolvedCount);
-console.log(report);
-if (options.report) writeFileSync(options.report, `${report}\n`);
-if (process.env.GITHUB_OUTPUT) {
-  appendFileSync(
-    process.env.GITHUB_OUTPUT,
-    `complete=${unresolvedCount === 0}\nauto_merge=${changedResults.length > 0 && ungatedFiles.length === 0}\n`,
+const gatedFiles = readGatedFiles();
+const branches = {
+  tested: results.filter(({ file }) => gatedFiles.includes(file)),
+  untested: results.filter(({ file }) => !gatedFiles.includes(file)),
+};
+const outputs = [`complete=${results.every(isComplete)}`];
+for (const [branch, branchResults] of Object.entries(branches)) {
+  const report = renderReport(branch, branchResults);
+  console.log(`baseline/${branch}\n\n${report}\n`);
+  if (options['report-dir']) writeFileSync(path.join(options['report-dir'], `${branch}.md`), `${report}\n`);
+  outputs.push(
+    `${branch}_files=${branchResults.filter(hasChanges).map(({ file }) => file).join(' ')}`,
+    `${branch}_complete=${branchResults.every(isComplete)}`,
   );
 }
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join('\n')}\n`);
