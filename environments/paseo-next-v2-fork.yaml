@@ -7,7 +7,7 @@ relaychain:
   chain: paseo
   program:
     name: polkadot
-    version: polkadot-stable2609
+    version: polkadot-stable2611
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/polkadot
     extra_bins: [polkadot-execute-worker, polkadot-prepare-worker]
@@ -18,7 +18,7 @@ parachains:
     # No --authoring=slot-based: zombie-bite adds it to paras with more than one core. If we add it here, then we get duplicated args, then an error because of that when spawning
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2609
+      version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
   - chain: people-next
@@ -27,7 +27,7 @@ parachains:
     program:
     # No --authoring=slot-based for the same reason as in AssetHub
       name: polkadot-omni-node
-      version: polkadot-stable2609
+      version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--enable-statement-store"]
@@ -36,7 +36,7 @@ parachains:
     para_id: 1501
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2609
+      version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       # HOP as live Paseo Next v2's Bulletin collator serves it.

@@ -8,7 +8,7 @@ relaychain:
   chain: westend
   program:
     name: polkadot
-    version: polkadot-stable2609
+    version: polkadot-stable2611
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/polkadot
     extra_bins: [polkadot-execute-worker, polkadot-prepare-worker]
@@ -18,7 +18,7 @@ parachains:
     para_id: 1000
     program:
       name: polkadot-parachain
-      version: polkadot-stable2609
+      version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-parachain
   - chain: people-westend
@@ -26,7 +26,7 @@ parachains:
     para_id: 1004
     program:
       name: polkadot-parachain
-      version: polkadot-stable2609
+      version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-parachain
 stack:
@@ -38,10 +38,10 @@ stack:
 satellites:
   - kind: program
     name: eth-rpc
-    version: polkadot-stable2609
+    version: polkadot-stable2611
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/eth-rpc
-    image_tag: stable2609
+    image_tag: stable2611
     extra_args:
       - --node-rpc-url
       - "{{chain.asset-hub-westend.rpc_ws}}"
