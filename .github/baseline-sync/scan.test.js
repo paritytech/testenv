@@ -29,7 +29,7 @@ const IMAGES = [
   `${DUB_IMAGE}:v0.10.0-testnet`,
 ];
 
-// Sources answering from fixed data; a lookup without data fails the way an unreachable one does.
+// Sources that return fixed data; a lookup without data fails the way an unreachable one does.
 function fakeSources({ descriptor, nodeVersions = {}, ethRpcVersions = {}, dubVersions = {}, images = IMAGES, releases = {} }) {
   const lookup = (table, key) => {
     if (table[key] === undefined) throw new Error(`${key} is unreachable`);
@@ -119,8 +119,11 @@ describe('a fork with a stack descriptor', () => {
       ['dub, dub-chain-writer', 'change', 'v0.10.0'],
       ['storage-provider', 'not scanned', 'v0.5.2-provider'],
     ]);
-    assert.equal(findings[1].detail, 'live runs 1.25.3-weekly2026w48-d14e4e4d325 (polkadot-weekly2026w48-rc1), which has no image');
-    assert.equal(findings[5].detail, 'live runs eth-rpc/mr/some-branch-fe2ecd3/x86_64-unknown-linux-gnu/rustc1.93.0, and no polkadot-sdk tag is at commit fe2ecd3');
+    assert.equal(findings[1].detail, "live runs 1.25.3-weekly2026w48-d14e4e4d325 (polkadot-weekly2026w48-rc1), which doesn't have an image");
+    assert.equal(
+      findings[5].detail,
+      "live runs eth-rpc/mr/some-branch-fe2ecd3/x86_64-unknown-linux-gnu/rustc1.93.0, and polkadot-sdk doesn't have a tag at commit fe2ecd3",
+    );
   });
 
   it("set each chain's version and the image tag of each DUB satellite", async () => {
@@ -169,7 +172,7 @@ describe('a Westend fork without a stack descriptor', () => {
       ['asset-hub-westend (polkadot-parachain)', 'change', 'polkadot-stable2611'],
       ['bridge-hub-westend (polkadot-parachain)', 'unresolved', 'polkadot-stable2609'],
     ]);
-    assert.equal(findings[2].detail, 'the sync knows no public RPC of bridge-hub-westend');
+    assert.equal(findings[2].detail, "the sync doesn't have a public RPC URL for bridge-hub-westend");
   });
 });
 

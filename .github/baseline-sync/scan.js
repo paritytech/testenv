@@ -25,25 +25,27 @@ export async function scanEnvironment(definition, sources) {
   try {
     network = await readNetwork(definition, sources);
   } catch (error) {
-    return { source: definition.stack?.fork_of?.url ?? definition.relaychain.chain, findings: [unresolved('live network', '', error.message)] };
+    return {
+      source: definition.stack?.fork_of?.url ?? definition.relaychain.chain,
+      findings: [createUnresolvedFinding('live network', '', error.message)],
+    };
   }
   return { source: network.source, findings: await scanFork(definition, network, sources) };
 }
 
-function finding(label, current, outcome, detail, to = current, changes = []) {
+function createFinding(label, current, outcome, detail, to = current, changes = []) {
   return { label, current, outcome, detail, to, changes };
 }
 
-function unresolved(label, current, detail) {
-  return finding(label, current, 'unresolved', detail);
+function createUnresolvedFinding(label, current, detail) {
+  return createFinding(label, current, 'unresolved', detail);
 }
 
-// Runs `scan`, turning an error it throws into an unresolved finding.
 async function guard(label, current, scan) {
   try {
     return await scan();
   } catch (error) {
-    return unresolved(label, current, error.message);
+    return createUnresolvedFinding(label, current, error.message);
   }
 }
 
@@ -98,13 +100,13 @@ async function readNetwork(definition, sources) {
       source: url,
       rpcUrlsOf({ chain, role }) {
         if (!role) throw new Error(`${chain.chain} has no role to find it in the stack descriptor`);
-        const live = descriptor.chains.find((each) => each.role === role);
-        if (!live) throw new Error(`the stack descriptor lists no chain with the role ${role}`);
-        return live.rpc;
+        const liveChain = descriptor.chains.find((each) => each.role === role);
+        if (!liveChain) throw new Error(`the stack descriptor doesn't list a chain with the role ${role}`);
+        return liveChain.rpc;
       },
       serviceUrl(kind) {
         const service = descriptor.services?.find((each) => each.kind === kind);
-        if (!service) throw new Error(`the stack descriptor lists no ${kind} service`);
+        if (!service) throw new Error(`the stack descriptor doesn't list a ${kind} service`);
         return service.urls[0];
       },
     };
@@ -113,11 +115,11 @@ async function readNetwork(definition, sources) {
     return {
       source: 'public Westend',
       rpcUrlsOf({ chain }) {
-        if (!WESTEND_RPCS[chain.chain]) throw new Error(`the sync knows no public RPC of ${chain.chain}`);
+        if (!WESTEND_RPCS[chain.chain]) throw new Error(`the sync doesn't have a public RPC URL for ${chain.chain}`);
         return [WESTEND_RPCS[chain.chain]];
       },
       serviceUrl(kind) {
-        throw new Error(`the sync knows no public ${kind} of Westend`);
+        throw new Error(`the sync doesn't have a public ${kind} URL for Westend`);
       },
     };
   }
@@ -125,7 +127,7 @@ async function readNetwork(definition, sources) {
 }
 
 // The satellites the sync pins; others are third-party programs or scripts that stay as pinned.
-function findSyncedSatellites(definition) {
+function findSyncSatellites(definition) {
   const satellites = satelliteEntries(definition);
   const ethRpc = satellites.filter(({ satellite }) => satellite.name === 'eth-rpc');
   const dub = satellites.filter(({ satellite }) => DUB_SATELLITES.includes(satellite.name));
@@ -137,7 +139,7 @@ function findSyncedSatellites(definition) {
 }
 
 async function scanFork(definition, network, sources) {
-  const { ethRpc, dub, storageProvider } = findSyncedSatellites(definition);
+  const { ethRpc, dub, storageProvider } = findSyncSatellites(definition);
   return Promise.all([
     ...sdkNodeItems(definition).map((item) =>
       followLiveSdkRelease(item, () => sources.readNodeVersion(network.rpcUrlsOf(item.entry)), sources),
@@ -146,7 +148,7 @@ async function scanFork(definition, network, sources) {
     ...(dub ? [followLiveDub(dub, network, sources)] : []),
     ...(storageProvider
       ? [
-          finding(
+          createFinding(
             'storage-provider',
             storageProvider.satellite.version,
             'not scanned',
@@ -163,16 +165,16 @@ async function followLiveSdkRelease(item, readVersion, sources) {
   return guard(item.label, item.current, async () => {
     const version = await readVersion();
     const commit = parseCommit(version);
-    if (!commit) return finding(item.label, item.current, 'kept', `live runs "${version}", which doesn't end in a commit`);
+    if (!commit) return createFinding(item.label, item.current, 'kept', `live runs "${version}", which doesn't end in a commit`);
     const tags = findTagsAtCommit(await sources.loadSdkTags(), commit);
     if (tags.length === 0) {
-      return finding(item.label, item.current, 'kept', `live runs ${version}, and no polkadot-sdk tag is at commit ${commit}`);
+      return createFinding(item.label, item.current, 'kept', `live runs ${version}, and polkadot-sdk doesn't have a tag at commit ${commit}`);
     }
     const evidence = `live runs ${version} (${tags.join(', ')})`;
-    if (tags.includes(item.current)) return finding(item.label, item.current, 'match', evidence);
+    if (tags.includes(item.current)) return createFinding(item.label, item.current, 'match', evidence);
     const tag = await findFirstWithImage(sortNewestFirst(tags.filter(isStableTag)), item, sources);
-    if (!tag) return finding(item.label, item.current, 'kept', `${evidence}, which has no image`);
-    return finding(item.label, item.current, 'change', evidence, tag, item.changesFor(tag));
+    if (!tag) return createFinding(item.label, item.current, 'kept', `${evidence}, which doesn't have an image`);
+    return createFinding(item.label, item.current, 'change', evidence, tag, item.changesFor(tag));
   });
 }
 
@@ -188,16 +190,16 @@ async function followLiveDub(item, network, sources) {
   return guard(item.label, item.current, async () => {
     const tag = `v${await sources.readDubVersion(network.serviceUrl('dub'))}`;
     const evidence = `live runs ${tag}`;
-    if (tag === item.current) return finding(item.label, item.current, 'match', evidence);
+    if (tag === item.current) return createFinding(item.label, item.current, 'match', evidence);
     if (!(await sources.hasImage(item.image, item.imageTagFor(tag)))) {
-      return finding(item.label, item.current, 'kept', `${evidence}, which has no image ${item.image}:${item.imageTagFor(tag)}`);
+      return createFinding(item.label, item.current, 'kept', `${evidence}, which doesn't have an image ${item.image}:${item.imageTagFor(tag)}`);
     }
-    return finding(item.label, item.current, 'change', evidence, tag, item.changesFor(tag));
+    return createFinding(item.label, item.current, 'change', evidence, tag, item.changesFor(tag));
   });
 }
 
 async function scanGenesis(definition, sources) {
-  const { ethRpc, dub, storageProvider } = findSyncedSatellites(definition);
+  const { ethRpc, dub, storageProvider } = findSyncSatellites(definition);
   return Promise.all([
     ...sdkNodeItems(definition).map((item) => pinNewestSdkRelease(item, sources)),
     ...chainEntries(definition)
@@ -218,16 +220,15 @@ async function findNewestAccepted(tags, current, accept) {
   return null;
 }
 
-// Moves the item to the newest of `tags` newer than its pin that `accept` takes.
 async function pinNewest(item, tags, description, accept = async () => true) {
   const tag = await findNewestAccepted(tags, item.current, accept);
-  if (!tag) return finding(item.label, item.current, 'match', `the newest ${description}`);
-  return finding(item.label, item.current, 'change', `the newest ${description}`, tag, item.changesFor(tag));
+  if (!tag) return createFinding(item.label, item.current, 'match', `the newest ${description}`);
+  return createFinding(item.label, item.current, 'change', `the newest ${description}`, tag, item.changesFor(tag));
 }
 
 async function pinNewestSdkRelease(item, sources) {
   if (!isStableTag(item.current)) {
-    return finding(item.label, item.current, 'not scanned', "the pin isn't a polkadot-sdk stable release, polkadot-stableYYMM[-N]");
+    return createFinding(item.label, item.current, 'not scanned', "the pin isn't a polkadot-sdk stable release, polkadot-stableYYMM[-N]");
   }
   return guard(item.label, item.current, async () => {
     const tags = [...(await sources.loadSdkTags()).values()].flat().filter(isStableTag);
@@ -235,7 +236,6 @@ async function pinNewestSdkRelease(item, sources) {
   });
 }
 
-// Releases of `repo` with tags of the same shape as `current`.
 async function loadSameShapeReleases(repo, current, sources) {
   return (await sources.loadReleases(repo)).filter((release) => tagShape(release.tag) === tagShape(current));
 }
@@ -249,12 +249,11 @@ async function pinNewestRuntime({ chain, path }, sources) {
   };
   return guard(item.label, item.current, async () => {
     const releases = await loadSameShapeReleases(githubRepository(runtime.repo_url), runtime.version, sources);
-    const withAsset = releases.filter((release) => release.assets.some((asset) => assetStem(asset) === runtime.name)).map((release) => release.tag);
-    return pinNewest(item, withAsset, `${tagShape(runtime.version)} release with ${runtime.name}`);
+    const assetTags = releases.filter((release) => release.assets.some((asset) => assetStem(asset) === runtime.name)).map((release) => release.tag);
+    return pinNewest(item, assetTags, `${tagShape(runtime.version)} release with ${runtime.name}`);
   });
 }
 
-// Moves the item to the newest release of its repository with the same tag shape and an image.
 async function pinNewestImageRelease(item, sources) {
   return guard(item.label, item.current, async () => {
     const releases = await loadSameShapeReleases(githubRepository(item.repoUrl), item.current, sources);
@@ -279,9 +278,9 @@ async function pinNewestStorageProvider({ satellite, path }, sources) {
   };
   return guard(item.label, item.current, async () => {
     const releases = await loadSameShapeReleases(githubRepository(satellite.repo_url), satellite.version, sources);
-    const withTarball = releases
+    const tarballTags = releases
       .filter((release) => release.assets.includes(`storage-provider-node-${release.tag}-x86_64-unknown-linux-gnu.tar.gz`))
       .map((release) => release.tag);
-    return pinNewest(item, withTarball, 'provider release with a Linux x86_64 tarball');
+    return pinNewest(item, tarballTags, 'provider release with a Linux x86_64 tarball');
   });
 }

@@ -13,7 +13,7 @@ import { readYaml } from '../actions/env-manager/definition.js';
 import { appendSummary, setOutput } from '../actions/env-manager/runner.js';
 import { applyChanges } from './edit.js';
 import { scanEnvironment } from './scan.js';
-import { liveSources } from './sources.js';
+import { createLiveSources } from './sources.js';
 
 // Outside a workflow, the runner's files don't exist.
 const inWorkflow = Boolean(process.env.GITHUB_OUTPUT);
@@ -29,7 +29,7 @@ const FINDING_LINES = {
 };
 
 // The environment files fork-gate.yml tests: the files of its changed-files groups other than `all`.
-function readGatedFiles() {
+function readGateFiles() {
   const workflow = readYaml(path.join(root, '.github/workflows/fork-gate.yml'));
   const step = workflow.jobs.networks.steps.find((each) => each.id === 'changed');
   const groups = JSON.parse(execFileSync('yq', ['-o=json'], { input: step.with.files_yaml, encoding: 'utf8' }));
@@ -64,7 +64,7 @@ function renderReport(branch, results) {
 }
 
 const { values: options } = parseArgs({ options: { write: { type: 'boolean' }, 'report-dir': { type: 'string' } } });
-const sources = liveSources({ token: process.env.GITHUB_TOKEN });
+const sources = createLiveSources({ token: process.env.GITHUB_TOKEN });
 const files = readdirSync(path.join(root, 'environments'))
   .filter((name) => name.endsWith('.yaml'))
   .sort()
@@ -79,10 +79,10 @@ if (options.write) {
   }
 }
 
-const gatedFiles = readGatedFiles();
+const gateFiles = readGateFiles();
 const branches = {
-  tested: results.filter(({ file }) => gatedFiles.includes(file)),
-  untested: results.filter(({ file }) => !gatedFiles.includes(file)),
+  tested: results.filter(({ file }) => gateFiles.includes(file)),
+  untested: results.filter(({ file }) => !gateFiles.includes(file)),
 };
 if (inWorkflow) setOutput('complete', results.every(isComplete));
 for (const [branch, branchResults] of Object.entries(branches)) {

@@ -21,10 +21,10 @@ export function applyChanges(file, changes) {
     .filter(({ kind }) => kind !== 'alias')
     .sort((left, right) => left.line - right.line || right.column - left.column);
   const lines = readFileSync(file, 'utf8').split('\n');
-  const editedPositions = new Set();
+  const editPositions = new Set();
   for (const { change, line, column } of edits) {
-    if (editedPositions.has(`${line}:${column}`)) continue;
-    editedPositions.add(`${line}:${column}`);
+    if (editPositions.has(`${line}:${column}`)) continue;
+    editPositions.add(`${line}:${column}`);
     const text = lines[line - 1] ?? '';
     const start = text.indexOf(change.from, column - 1);
     if (start === -1) throw new Error(`${file}: ${yqPath(change.path)} isn't ${change.from}`);

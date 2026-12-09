@@ -7,21 +7,21 @@ import { fetchWithRetries } from '../actions/env-manager/http.js';
 import { githubReleases } from '../actions/env-manager/releases.js';
 import { dockerHubRepository, parseLsRemoteTags, SDK_REPO } from './versions.js';
 
-export function liveSources({ token }) {
+export function createLiveSources({ token }) {
   const releases = githubReleases(token);
   const cache = new Map();
-  function once(key, load) {
+  function loadOnce(key, load) {
     if (!cache.has(key)) cache.set(key, load());
     return cache.get(key);
   }
   return {
-    loadDescriptor: (url) => once(`descriptor ${url}`, () => fetchDescriptor(url)),
-    readNodeVersion: (urls) => callFirstAnswering(urls, 'system_version'),
+    loadDescriptor: (url) => loadOnce(`descriptor ${url}`, () => fetchDescriptor(url)),
+    readNodeVersion: (urls) => callRpcWithFallback(urls, 'system_version'),
     readEthRpcVersion: (url) => callRpc(url, 'web3_clientVersion'),
     readDubVersion: (url) => fetchDubVersion(url),
-    loadSdkTags: () => once('sdk tags', fetchSdkTags),
-    hasImage: (image, tag) => once(`image ${image}:${tag}`, () => checkDockerHubTag(image, tag)),
-    loadReleases: (repo) => once(`releases ${repo}`, () => releases.listReleases(repo)),
+    loadSdkTags: () => loadOnce('sdk tags', fetchSdkTags),
+    hasImage: (image, tag) => loadOnce(`image ${image}:${tag}`, () => checkDockerHubTag(image, tag)),
+    loadReleases: (repo) => loadOnce(`releases ${repo}`, () => releases.listReleases(repo)),
   };
 }
 
@@ -40,7 +40,7 @@ async function fetchDescriptor(url) {
   return decodeDescriptor(await fetchJson(url));
 }
 
-// The descriptor lists WebSocket URLs; the same nodes answer JSON-RPC over HTTP.
+// The descriptor lists WebSocket URLs; the same nodes serve JSON-RPC over HTTP.
 async function callRpc(url, method) {
   const body = await fetchJson(url.replace(/^ws/, 'http'), {
     method: 'POST',
@@ -51,7 +51,7 @@ async function callRpc(url, method) {
   return body.result;
 }
 
-async function callFirstAnswering(urls, method) {
+async function callRpcWithFallback(urls, method) {
   const errors = [];
   for (const url of urls) {
     try {
