@@ -85,7 +85,9 @@ jobs:
           sync_branch() {
             local kind=$1 files=$2 complete=$3 title=$4
             local branch="baseline/$kind" report="$RUNNER_TEMP/$kind.md" pr
-            pr=$(gh pr list --head "$branch" --base "$BASE" --state open --json url --jq '.[0].url // empty')
+            # Only the bot's own PRs from this repository: a fork can open a PR from a branch of the same name.
+            pr=$(gh pr list --head "$branch" --base "$BASE" --app "$APP_SLUG" --state open --json url,isCrossRepository \
+              --jq 'map(select(.isCrossRepository | not)) | .[0].url // empty')
             if [ -z "$files" ]; then
               if [ -n "$pr" ] && [ "$complete" = true ]; then
                 gh pr close "$pr" --delete-branch --comment "These environments match what the networks run and the newest releases again."
