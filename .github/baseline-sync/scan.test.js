@@ -115,7 +115,7 @@ describe('a fork with a stack descriptor', () => {
       ['people (polkadot-omni-node)', 'unresolved', 'polkadot-stable2609'],
       ['bulletin (polkadot-omni-node)', 'kept', 'polkadot-stable2609'],
       ['storage (polkadot-omni-node)', 'match', 'polkadot-stable2611'],
-      ['eth-rpc', 'unresolved', 'polkadot-stable2609'],
+      ['eth-rpc', 'kept', 'polkadot-stable2609'],
       ['dub, dub-chain-writer', 'change', 'v0.10.0'],
       ['storage-provider', 'not scanned', 'v0.5.2-provider'],
     ]);

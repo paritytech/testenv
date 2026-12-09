@@ -18,8 +18,8 @@ const WESTEND_RPCS = {
 
 // Returns what the environment follows and one finding per pinned item. A finding is
 // { label, current, outcome, detail, to, changes }: `outcome` is match, change, kept, unresolved
-// or not scanned, and `changes` are the YAML values to set, { path, from, to }. An item the scan
-// can't read or attribute is an unresolved finding and doesn't stop the scan of the others.
+// or not scanned, and `changes` are the YAML values to set, { path, from, to }. An item whose
+// source can't be read is unresolved and doesn't stop the scan of the others.
 export async function scanEnvironment(definition, sources) {
   if (!definition.type?.fork) {
     return { source: 'the newest upstream releases', findings: await scanGenesis(definition, sources) };
@@ -153,15 +153,16 @@ async function scanFork(definition, network, sources) {
 }
 
 // Pins the polkadot-sdk stable release at the commit the live node or eth-rpc reports, when its
-// image exists. The pin doesn't change when only a weekly release has the live commit. A commit
-// without a polkadot-sdk tag is unresolved.
+// image exists. The pin doesn't change when no stable release with an image has the live commit.
 async function followLiveSdkRelease(item, readVersion, sources) {
   return guard(item.label, item.current, async () => {
     const version = await readVersion();
     const commit = parseCommit(version);
-    if (!commit) throw new Error(`live runs "${version}", which doesn't end in a commit`);
+    if (!commit) return finding(item.label, item.current, 'kept', `live runs "${version}", which doesn't end in a commit`);
     const tags = findTagsAtCommit(await sources.loadSdkTags(), commit);
-    if (tags.length === 0) throw new Error(`live runs ${version}, and no polkadot-sdk tag is at commit ${commit}`);
+    if (tags.length === 0) {
+      return finding(item.label, item.current, 'kept', `live runs ${version}, and no polkadot-sdk tag is at commit ${commit}`);
+    }
     const evidence = `live runs ${version} (${tags.join(', ')})`;
     if (tags.includes(item.current)) return finding(item.label, item.current, 'match', evidence);
     const tag = await findFirstWithImage(sortNewestFirst(tags.filter(isStableTag)), item.image, sources);

@@ -1,6 +1,7 @@
 // What the sync reads from outside: stack descriptors, live nodes and services, polkadot-sdk's
 // tags, Docker Hub and GitHub releases. Each lookup runs once per run.
 import { execFile } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fetchWithRetries } from '../actions/env-manager/http.js';
 import { dockerHubRepository, parseLsRemoteTags } from './versions.js';
@@ -68,8 +69,10 @@ async function fetchDubVersion(url) {
   return body.version;
 }
 
+// Retries once after 5 s, as fetchWithRetries does for HTTP.
 async function fetchSdkTags() {
-  const { stdout } = await promisify(execFile)('git', ['ls-remote', '--tags', SDK_REPO_URL], { timeout: 60_000, maxBuffer: 64 << 20 });
+  const listTags = () => promisify(execFile)('git', ['ls-remote', '--tags', SDK_REPO_URL], { timeout: 60_000, maxBuffer: 64 << 20 });
+  const { stdout } = await listTags().catch(() => sleep(5_000).then(listTags));
   return parseLsRemoteTags(stdout);
 }
 
