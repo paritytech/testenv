@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fetchWithRetries } from '../actions/env-manager/http.js';
 import { githubReleases } from '../actions/env-manager/releases.js';
-import { dockerHubRepository, parseLsRemoteTags, SDK_REPO } from './versions.js';
+import { dockerHubRepository, parseLsRemoteTags } from './versions.js';
 
 export function createLiveSources({ token }) {
   const releases = githubReleases(token);
@@ -18,8 +18,9 @@ export function createLiveSources({ token }) {
     loadDescriptor: (url) => loadOnce(`descriptor ${url}`, () => fetchDescriptor(url)),
     readNodeVersion: (urls) => callRpcWithFallback(urls, 'system_version'),
     readEthRpcVersion: (url) => callRpc(url, 'web3_clientVersion'),
-    readDubVersion: (url) => fetchDubVersion(url),
-    loadSdkTags: () => loadOnce('sdk tags', fetchSdkTags),
+    readDubVersion: (url) => fetchServiceVersion(url, 'api/v1/version'),
+    readProviderVersion: (url) => fetchServiceVersion(url, 'health'),
+    loadTags: (repo) => loadOnce(`tags ${repo}`, () => fetchTags(repo)),
     hasImage: (image, tag) => loadOnce(`image ${image}:${tag}`, () => checkDockerHubTag(image, tag)),
     loadReleases: (repo) => loadOnce(`releases ${repo}`, () => releases.listReleases(repo)),
   };
@@ -63,16 +64,17 @@ async function callRpcWithFallback(urls, method) {
   throw new Error(errors.join('; '));
 }
 
-async function fetchDubVersion(url) {
-  const body = await fetchJson(new URL('api/v1/version', url.endsWith('/') ? url : `${url}/`).href);
-  if (typeof body.version !== 'string') throw new Error(`${url} returned no version: ${JSON.stringify(body)}`);
+// Returns the `version` of the JSON that `path` under the service's URL returns.
+async function fetchServiceVersion(url, path) {
+  const body = await fetchJson(new URL(path, url.endsWith('/') ? url : `${url}/`).href);
+  if (typeof body.version !== 'string') throw new Error(`${url}${path} didn't return a version: ${JSON.stringify(body)}`);
   return body.version;
 }
 
-// Retries once after 5 s, as fetchWithRetries does for HTTP.
-async function fetchSdkTags() {
+// Returns the repository's tags by commit. Retries once after 5 s, as fetchWithRetries does for HTTP.
+async function fetchTags(repo) {
   const listTags = () =>
-    promisify(execFile)('git', ['ls-remote', '--tags', `https://github.com/${SDK_REPO}`], { timeout: 60_000, maxBuffer: 64 << 20 });
+    promisify(execFile)('git', ['ls-remote', '--tags', `https://github.com/${repo}`], { timeout: 60_000, maxBuffer: 64 << 20 });
   const { stdout } = await listTags().catch(() => sleep(5_000).then(listTags));
   return parseLsRemoteTags(stdout);
 }

@@ -6,6 +6,7 @@ import { parseLsRemoteTags } from './versions.js';
 const SDK = 'github.com/paritytech/polkadot-sdk';
 const DUB_REPO = 'github.com/paritytech/device-uniqueness-backend-community';
 const DUB_IMAGE = 'docker.io/paritytech/device-uniqueness-backend';
+const PROVIDER_REPO = 'paritytech/web3-storage';
 
 const STABLE2611 = 'ab6dc25243abd566abec27f3024e80b104759edc';
 const STABLE2612 = '5555555555555555555555555555555555555555';
@@ -20,6 +21,21 @@ const SDK_TAGS = [
   `${WEEKLY}\trefs/tags/polkadot-weekly2026w48-rc1`,
 ].join('\n');
 
+// v0.5.3-provider is annotated: its own object is c65f5f1, its commit 6d6e7fd.
+const PROVIDER_TAGS = [
+  'add1d42aef05f960cbc9a02eb0850a3e7a48997f\trefs/tags/v0.5.2-provider',
+  'c65f5f13745ba1b9262d21bc7febfbb3452a1b64\trefs/tags/v0.5.3-provider',
+  '6d6e7fd6ceb3b00723e3c49643905f2af205075f\trefs/tags/v0.5.3-provider^{}',
+].join('\n');
+
+const TAGS = { 'paritytech/polkadot-sdk': SDK_TAGS, [PROVIDER_REPO]: PROVIDER_TAGS };
+
+const PROVIDER_RELEASES = [
+  { tag: 'v0.5.3-provider', assets: ['storage-provider-node-v0.5.3-provider-x86_64-unknown-linux-gnu.tar.gz'] },
+  { tag: 'v0.5.3-paseo', assets: ['storage_paseo_runtime.compact.compressed.wasm'] },
+  { tag: 'v0.5.2-provider', assets: ['storage-provider-node-v0.5.2-provider-x86_64-unknown-linux-gnu.tar.gz'] },
+];
+
 const IMAGES = [
   'docker.io/parity/polkadot:stable2611',
   'docker.io/parity/polkadot-omni-node:stable2611',
@@ -30,7 +46,15 @@ const IMAGES = [
 ];
 
 // Sources that return fixed data; a lookup without data fails the way an unreachable one does.
-function fakeSources({ descriptor, nodeVersions = {}, ethRpcVersions = {}, dubVersions = {}, images = IMAGES, releases = {} }) {
+function fakeSources({
+  descriptor,
+  nodeVersions = {},
+  ethRpcVersions = {},
+  dubVersions = {},
+  providerVersions = {},
+  images = IMAGES,
+  releases = {},
+}) {
   const lookup = (table, key) => {
     if (table[key] === undefined) throw new Error(`${key} is unreachable`);
     return table[key];
@@ -40,7 +64,8 @@ function fakeSources({ descriptor, nodeVersions = {}, ethRpcVersions = {}, dubVe
     readNodeVersion: async (urls) => lookup(nodeVersions, urls[0]),
     readEthRpcVersion: async (url) => lookup(ethRpcVersions, url),
     readDubVersion: async (url) => lookup(dubVersions, url),
-    loadSdkTags: async () => parseLsRemoteTags(SDK_TAGS),
+    readProviderVersion: async (url) => lookup(providerVersions, url),
+    loadTags: async (repo) => parseLsRemoteTags(lookup(TAGS, repo)),
     hasImage: async (image, tag) => images.includes(`${image}:${tag}`),
     loadReleases: async (repo) => lookup(releases, repo),
   };
@@ -52,6 +77,10 @@ function program(name, version) {
 
 function dubSatellite(name, version) {
   return { kind: 'program', name, version, repo_url: DUB_REPO, image: DUB_IMAGE, image_tag: `${version}-testnet` };
+}
+
+function storageProviderSatellite(version) {
+  return { kind: 'program', name: 'storage-provider', version, repo_url: `github.com/${PROVIDER_REPO}`, env: { VERSION: version } };
 }
 
 const ethRpcSatellite = { kind: 'program', name: 'eth-rpc', ...program('eth-rpc', 'polkadot-stable2609'), image_tag: 'stable2609' };
@@ -77,7 +106,7 @@ describe('a fork with a stack descriptor', () => {
       { kind: 'program', name: 'kubo', version: 'v0.39.0', image: 'docker.io/ipfs/kubo' },
       dubSatellite('dub', 'v0.9.0'),
       dubSatellite('dub-chain-writer', 'v0.9.0'),
-      { kind: 'program', name: 'storage-provider', version: 'v0.5.2-provider', repo_url: 'github.com/paritytech/web3-storage' },
+      storageProviderSatellite('v0.5.2-provider'),
     ],
   };
   const descriptor = {
@@ -91,6 +120,7 @@ describe('a fork with a stack descriptor', () => {
     services: [
       { kind: 'eth-rpc', urls: ['https://eth-rpc.example.org'] },
       { kind: 'dub', urls: ['https://dub.example.org/'] },
+      { kind: 'storage-provider', urls: ['https://provider.example.org/'] },
     ],
   };
   const sources = fakeSources({
@@ -104,6 +134,8 @@ describe('a fork with a stack descriptor', () => {
     },
     ethRpcVersions: { 'https://eth-rpc.example.org': 'eth-rpc/mr/some-branch-fe2ecd3/x86_64-unknown-linux-gnu/rustc1.93.0' },
     dubVersions: { 'https://dub.example.org/': '0.10.0' },
+    providerVersions: { 'https://provider.example.org/': '0.5.3-6d6e7fd6ceb' },
+    releases: { [PROVIDER_REPO]: PROVIDER_RELEASES },
   });
 
   it('pin what each live node runs when its image exists, and leave the pin otherwise', async () => {
@@ -117,7 +149,7 @@ describe('a fork with a stack descriptor', () => {
       ['storage (polkadot-omni-node)', 'match', 'polkadot-stable2611'],
       ['eth-rpc', 'kept', 'polkadot-stable2609'],
       ['dub, dub-chain-writer', 'change', 'v0.10.0'],
-      ['storage-provider', 'not scanned', 'v0.5.2-provider'],
+      ['storage-provider', 'change', 'v0.5.3-provider'],
     ]);
     assert.equal(findings[1].detail, "live runs 1.25.3-weekly2026w48-d14e4e4d325 (polkadot-weekly2026w48-rc1), which doesn't have an image");
     assert.equal(
@@ -126,7 +158,7 @@ describe('a fork with a stack descriptor', () => {
     );
   });
 
-  it("set each chain's version and the image tag of each DUB satellite", async () => {
+  it("set each chain's version, the image tag of each DUB satellite and the provider's version", async () => {
     const { findings } = await scanEnvironment(definition, sources);
     assert.deepEqual(
       findings.flatMap((finding) => finding.changes),
@@ -136,6 +168,8 @@ describe('a fork with a stack descriptor', () => {
         { path: ['satellites', 2, 'image_tag'], from: 'v0.9.0-testnet', to: 'v0.10.0-testnet' },
         { path: ['satellites', 3, 'version'], from: 'v0.9.0', to: 'v0.10.0' },
         { path: ['satellites', 3, 'image_tag'], from: 'v0.9.0-testnet', to: 'v0.10.0-testnet' },
+        { path: ['satellites', 4, 'version'], from: 'v0.5.2-provider', to: 'v0.5.3-provider' },
+        { path: ['satellites', 4, 'env', 'VERSION'], from: 'v0.5.2-provider', to: 'v0.5.3-provider' },
       ],
     );
   });
@@ -143,6 +177,56 @@ describe('a fork with a stack descriptor', () => {
   it('report a descriptor it cannot read without scanning anything else', async () => {
     const { findings } = await scanEnvironment(definition, fakeSources({}));
     assert.deepEqual(summarize(findings), [['live network', 'unresolved', '']]);
+  });
+});
+
+describe('the storage provider of a fork', () => {
+  const definition = {
+    name: 'provider-fork',
+    type: { fork: {} },
+    relaychain: { chain: 'paseo', program: { name: 'polkadot', version: 'v1', repo_url: 'github.com/example/other' } },
+    stack: { fork_of: { url: 'https://example.org/.well-known/trinity-stack.json' } },
+    satellites: [storageProviderSatellite('v0.5.2-provider')],
+  };
+  const descriptor = { chains: [], services: [{ kind: 'storage-provider', urls: ['https://provider.example.org/'] }] };
+
+  async function scanProvider(liveVersion, releases = PROVIDER_RELEASES) {
+    const sources = fakeSources({
+      descriptor,
+      providerVersions: liveVersion ? { 'https://provider.example.org/': liveVersion } : {},
+      releases: { [PROVIDER_REPO]: releases },
+    });
+    const [finding] = (await scanEnvironment(definition, sources)).findings;
+    return [finding.outcome, finding.to, finding.detail];
+  }
+
+  it('match the release whose tag is at the reported commit', async () => {
+    assert.deepEqual(await scanProvider('0.5.2-add1d42aef0'), ['match', 'v0.5.2-provider', 'live runs 0.5.2-add1d42aef0 (v0.5.2-provider)']);
+  });
+
+  it('leave the pin when the tag of the reported version is at another commit', async () => {
+    assert.deepEqual(await scanProvider('0.5.3-c65f5f13745'), [
+      'kept',
+      'v0.5.2-provider',
+      "live runs 0.5.3-c65f5f13745, and paritytech/web3-storage doesn't have the tag v0.5.3-provider at commit c65f5f13745",
+    ]);
+  });
+
+  it('leave the pin when the version has no commit', async () => {
+    assert.deepEqual(await scanProvider('0.5.3'), ['kept', 'v0.5.2-provider', 'live runs "0.5.3", which doesn\'t end in a commit']);
+  });
+
+  it('leave the pin when the release has no Linux tarball', async () => {
+    const releases = [{ tag: 'v0.5.3-provider', assets: ['storage-provider-node-v0.5.3-provider-aarch64-apple-darwin.tar.gz'] }];
+    assert.deepEqual(await scanProvider('0.5.3-6d6e7fd6ceb', releases), [
+      'kept',
+      'v0.5.2-provider',
+      "live runs 0.5.3-6d6e7fd6ceb (v0.5.3-provider), which doesn't have a Linux x86_64 tarball",
+    ]);
+  });
+
+  it('report a provider it cannot read as unresolved', async () => {
+    assert.deepEqual(await scanProvider(null), ['unresolved', 'v0.5.2-provider', 'https://provider.example.org/ is unreachable']);
   });
 });
 

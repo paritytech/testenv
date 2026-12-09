@@ -131,11 +131,29 @@ function findSyncSatellites(definition) {
   const satellites = satelliteEntries(definition);
   const ethRpc = satellites.filter(({ satellite }) => satellite.name === 'eth-rpc');
   const dub = satellites.filter(({ satellite }) => DUB_SATELLITES.includes(satellite.name));
+  const storageProvider = satellites.find(({ satellite }) => satellite.name === 'storage-provider');
   return {
     ethRpc: ethRpc.length ? imageSatelliteItem(ethRpc) : null,
     dub: dub.length ? imageSatelliteItem(dub) : null,
-    storageProvider: satellites.find(({ satellite }) => satellite.name === 'storage-provider'),
+    storageProvider: storageProvider ? storageProviderItem(storageProvider) : null,
   };
+}
+
+// The provider downloads the tarball of the release in VERSION; an alias of `version` follows it.
+function storageProviderItem({ satellite, path }) {
+  return {
+    label: satellite.name,
+    current: satellite.version,
+    repo: githubRepository(satellite.repo_url),
+    changesFor: (tag) => [
+      { path: [...path, 'version'], from: satellite.version, to: tag },
+      { path: [...path, 'env', 'VERSION'], from: satellite.env.VERSION, to: tag },
+    ],
+  };
+}
+
+function hasProviderTarball(release) {
+  return release.assets.includes(`storage-provider-node-${release.tag}-x86_64-unknown-linux-gnu.tar.gz`);
 }
 
 async function scanFork(definition, network, sources) {
@@ -146,16 +164,7 @@ async function scanFork(definition, network, sources) {
     ),
     ...(ethRpc ? [followLiveSdkRelease(ethRpc, () => sources.readEthRpcVersion(network.serviceUrl('eth-rpc')), sources)] : []),
     ...(dub ? [followLiveDub(dub, network, sources)] : []),
-    ...(storageProvider
-      ? [
-          createFinding(
-            'storage-provider',
-            storageProvider.satellite.version,
-            'not scanned',
-            "the provider doesn't report its version (https://github.com/paritytech/web3-storage/issues/670)",
-          ),
-        ]
-      : []),
+    ...(storageProvider ? [followLiveStorageProvider(storageProvider, network, sources)] : []),
   ]);
 }
 
@@ -166,7 +175,7 @@ async function followLiveSdkRelease(item, readVersion, sources) {
     const version = await readVersion();
     const commit = parseCommit(version);
     if (!commit) return createFinding(item.label, item.current, 'kept', `live runs "${version}", which doesn't end in a commit`);
-    const tags = findTagsAtCommit(await sources.loadSdkTags(), commit);
+    const tags = findTagsAtCommit(await sources.loadTags(SDK_REPO), commit);
     if (tags.length === 0) {
       return createFinding(item.label, item.current, 'kept', `live runs ${version}, and polkadot-sdk doesn't have a tag at commit ${commit}`);
     }
@@ -174,6 +183,26 @@ async function followLiveSdkRelease(item, readVersion, sources) {
     if (tags.includes(item.current)) return createFinding(item.label, item.current, 'match', evidence);
     const tag = await findFirstWithImage(sortNewestFirst(tags.filter(isStableTag)), item, sources);
     if (!tag) return createFinding(item.label, item.current, 'kept', `${evidence}, which doesn't have an image`);
+    return createFinding(item.label, item.current, 'change', evidence, tag, item.changesFor(tag));
+  });
+}
+
+// The provider reports 0.5.3-6d6e7fd6ceb for the release v0.5.3-provider at commit 6d6e7fd6ceb.
+async function followLiveStorageProvider(item, network, sources) {
+  return guard(item.label, item.current, async () => {
+    const version = await sources.readProviderVersion(network.serviceUrl('storage-provider'));
+    const commit = parseCommit(version);
+    if (!commit) return createFinding(item.label, item.current, 'kept', `live runs "${version}", which doesn't end in a commit`);
+    const tag = `v${version.slice(0, -commit.length - 1)}-provider`;
+    if (!findTagsAtCommit(await sources.loadTags(item.repo), commit).includes(tag)) {
+      return createFinding(item.label, item.current, 'kept', `live runs ${version}, and ${item.repo} doesn't have the tag ${tag} at commit ${commit}`);
+    }
+    const evidence = `live runs ${version} (${tag})`;
+    if (tag === item.current) return createFinding(item.label, item.current, 'match', evidence);
+    const release = (await sources.loadReleases(item.repo)).find((each) => each.tag === tag);
+    if (!release || !hasProviderTarball(release)) {
+      return createFinding(item.label, item.current, 'kept', `${evidence}, which doesn't have a Linux x86_64 tarball`);
+    }
     return createFinding(item.label, item.current, 'change', evidence, tag, item.changesFor(tag));
   });
 }
@@ -231,7 +260,7 @@ async function pinNewestSdkRelease(item, sources) {
     return createFinding(item.label, item.current, 'not scanned', "the pin isn't a polkadot-sdk stable release, polkadot-stableYYMM[-N]");
   }
   return guard(item.label, item.current, async () => {
-    const tags = [...(await sources.loadSdkTags()).values()].flat().filter(isStableTag);
+    const tags = [...(await sources.loadTags(SDK_REPO)).values()].flat().filter(isStableTag);
     return pinNewest(item, tags, 'polkadot-sdk stable release with an image', (tag) => sources.hasImage(item.image, item.imageTagFor(tag)));
   });
 }
@@ -266,21 +295,10 @@ async function pinNewestImageRelease(item, sources) {
   });
 }
 
-// The provider downloads the tarball of the release in VERSION; an alias of `version` follows it.
-async function pinNewestStorageProvider({ satellite, path }, sources) {
-  const item = {
-    label: satellite.name,
-    current: satellite.version,
-    changesFor: (tag) => [
-      { path: [...path, 'version'], from: satellite.version, to: tag },
-      { path: [...path, 'env', 'VERSION'], from: satellite.env.VERSION, to: tag },
-    ],
-  };
+async function pinNewestStorageProvider(item, sources) {
   return guard(item.label, item.current, async () => {
-    const releases = await loadSameShapeReleases(githubRepository(satellite.repo_url), satellite.version, sources);
-    const tarballTags = releases
-      .filter((release) => release.assets.includes(`storage-provider-node-${release.tag}-x86_64-unknown-linux-gnu.tar.gz`))
-      .map((release) => release.tag);
+    const releases = await loadSameShapeReleases(item.repo, item.current, sources);
+    const tarballTags = releases.filter(hasProviderTarball).map((release) => release.tag);
     return pinNewest(item, tarballTags, 'provider release with a Linux x86_64 tarball');
   });
 }
