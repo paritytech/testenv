@@ -43,3 +43,51 @@ jobs:
           curl -sSf -H "X-API-Key: $ENV_MANAGER_API_KEY" -H "X-EM-Owner: github:$GITHUB_REPOSITORY/$GITHUB_WORKFLOW#$GITHUB_RUN_ID" "$INSTANCE_URL" |
             jq -e '.definition.relaychain.runtime == {"name": "paseo_runtime", "version": "v2.5.0-relay", "repo_url": "github.com/paseo-network/runtimes"}'
           [ -z "$STACK_URL" ]
+
+  # paseo-local with its relay runtime from an artifact of this run, the way release gates pass
+  # their builds, with the permissions their calls have. Fails until env-manager takes runtimes
+  # from artifacts (https://github.com/paritytech/testenv-manager/pull/207).
+  artifact-check:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download a relay runtime and its srtool digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.5.0-relay --repo paseo-network/runtimes \
+            --pattern paseo_runtime.compressed.wasm --pattern paseo-srtool-digest.json --dir "$RUNNER_TEMP/runtime"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-relay-runtime
+          path: ${{ runner.temp }}/runtime/paseo_runtime.compressed.wasm
+          retention-days: 1
+
+      - id: paseo
+        uses: ./.github/actions/env-manager
+        with:
+          environment: paseo-local
+          runtime_relay: artifact:check-relay-runtime
+          description: env-manager artifact check for ${{ github.event.pull_request.html_url }}
+          api_key: ${{ secrets.ENV_MANAGER_API_KEY }}
+
+      - name: Check the relay chain runs the artifact's runtime
+        env:
+          ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
+          INSTANCE_URL: ${{ steps.paseo.outputs.instance_url }}
+        # The owner is the one the action sends.
+        run: |
+          detail=$(curl -sSf -H "X-API-Key: $ENV_MANAGER_API_KEY" -H "X-EM-Owner: github:$GITHUB_REPOSITORY/$GITHUB_WORKFLOW#$GITHUB_RUN_ID" "$INSTANCE_URL")
+          jq -e --arg prefix "actions-artifact:$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/" \
+            'first(.components[] | select(.component == "relaychain/paseo-local/runtime")) | .artifact // "" | startswith($prefix)' <<<"$detail"
+          rpc=$(jq -er 'first(.components[] | select(.component | startswith("relaychain/paseo-local/nodes/")) | .endpoints[] | select(.name == "rpc-http") | .url)' <<<"$detail")
+          expected=$(jq -e '.runtimes.compressed.subwasm.core_version.specVersion' "$RUNNER_TEMP/runtime/paseo-srtool-digest.json")
+          actual=$(curl -sSf -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"state_getRuntimeVersion"}' "$rpc" | jq -e '.result.specVersion')
+          echo "The relay chain runs spec version $actual; the artifact's runtime has $expected"
+          [ "$actual" = "$expected" ]

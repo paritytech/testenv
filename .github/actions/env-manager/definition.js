@@ -71,7 +71,7 @@ const FORMS = {
     pattern: /^([^\s@]+):(\w[\w.-]{0,127})$/,
     read: ([, image, tag]) => ({ image, tag }),
   },
-  // artifact:<name>, an artifact of the calling run, where a `*` in the name stands for any text.
+  // artifact:<name>, an artifact of the calling run, where each `*` in the name matches zero or more characters.
   artifact: {
     name: 'artifact:<name>',
     pattern: /^artifact:(\S+)$/,
@@ -85,7 +85,7 @@ export function readYaml(file) {
 
 // Returns a copy of `definition` with each non-empty override applied, and one line per applied input
 // with what it set. Fails on a value the input doesn't accept, or a chain, role or satellite the
-// definition doesn't have. `sources` holds the GitHub releases and the calling run's artifacts.
+// definition doesn't have. `sources` contains the GitHub releases and the calling run's artifacts.
 export async function applyOverrides(definition, overrides, sources) {
   const result = structuredClone(definition);
   const changes = [];
@@ -101,15 +101,15 @@ export async function applyOverrides(definition, overrides, sources) {
 }
 
 function parseValue(input, value, forms) {
-  const accepted = forms.map((kind) => FORMS[kind].name).join(' or ');
+  const formNames = forms.map((kind) => FORMS[kind].name).join(' or ');
   if (value.startsWith('artifact:') && !forms.includes('artifact')) {
-    throw new Error(`${input}: env-manager runs binaries from images, not from a run's artifacts; pass ${accepted}`);
+    throw new Error(`${input} takes ${formNames}; only runtime inputs take artifact:<name>`);
   }
   for (const kind of forms) {
     const match = FORMS[kind].pattern.exec(value);
     if (match) return { kind, ...FORMS[kind].read(match) };
   }
-  throw new Error(`${input}: "${value}" isn't ${accepted}`);
+  throw new Error(`${input}: "${value}" isn't ${formNames}`);
 }
 
 function chainsOf(definition) {
@@ -168,80 +168,80 @@ export function assetStem(file) {
   return file.replace(/(\.compact)?(\.compressed)?\.wasm$/, '');
 }
 
-// Which file of a build of `repo` is the chain's runtime. A chain that already takes its runtime from the
-// repository continues to use its declared one, such as previewnet's paseo_fast_runtime, and `name` is
-// set; otherwise it is the asset pop-e2e takes for the role. `described` names the file in errors.
-function runtimeFile(input, role, chain, repo, otherwise) {
-  if (chain.runtime?.repo_url === `github.com/${repo}`) {
-    const { name } = chain.runtime;
-    return { name, described: name, matches: (file) => assetStem(file) === name };
-  }
-  const pattern = RUNTIME_ASSETS[role][repo];
-  if (!pattern) {
-    throw new Error(`${input}: ${chain.chain} takes runtimes from ${Object.keys(RUNTIME_ASSETS[role]).join(', ')}, not ${repo}; ${otherwise}`);
-  }
-  return { described: pattern, matches: (file) => matchesPattern(file, pattern) };
-}
-
+// A chain that already takes its runtime from the repository continues to use its declared asset, such as
+// previewnet's paseo_fast_runtime; otherwise the asset is the one pop-e2e takes for the role.
 async function findRuntimeName(input, role, chain, { repo, tag }, releases) {
-  const runtime = runtimeFile(input, role, chain, repo, 'pass a release asset URL for another repository');
-  if (runtime.name) return runtime.name;
-  const matching = (await releases.fetchAssetNames(repo, tag)).filter(runtime.matches);
+  if (chain.runtime?.repo_url === `github.com/${repo}`) return chain.runtime.name;
+  const pattern = selectRuntimeAsset(input, role, chain, repo, 'pass a release asset URL for another repository');
+  const matching = (await releases.fetchAssetNames(repo, tag)).filter((name) => matchesPattern(name, pattern));
   if (matching.length !== 1) {
-    throw new Error(`${input}: ${repo}@${tag} has ${matching.length} assets named ${runtime.described}, not one: ${matching.join(', ') || 'none'}`);
+    throw new Error(`${input}: exactly one asset of ${repo}@${tag} must match ${pattern}; ${matching.length} do: ${matching.join(', ') || 'none'}`);
   }
   return assetStem(matching[0]);
 }
 
-// Of the calling run's artifacts named `namePattern`, the one holding the chain's runtime, which is
-// the file a release of the run's repository would have.
+// Returns the asset pop-e2e takes for the role from `repo`. Fails when RUNTIME_ASSETS lacks `repo` for the role.
+function selectRuntimeAsset(input, role, chain, repo, hint) {
+  const pattern = RUNTIME_ASSETS[role][repo];
+  if (!pattern) {
+    throw new Error(`${input}: ${chain.chain} takes runtimes from ${Object.keys(RUNTIME_ASSETS[role]).join(', ')}; ${repo} isn't one of them; ${hint}`);
+  }
+  return pattern;
+}
+
+// Returns the runtime name to find in an artifact: the chain's declared one, else the stem of the role's
+// asset from `repo` the way srtool names a build, without the spec version and with "_" for "-", e.g.
+// asset_hub_westend_runtime for asset-hub-westend_runtime-v*.compact.compressed.wasm.
+function selectArtifactRuntimeName(input, role, chain, repo) {
+  if (chain.runtime?.name) return chain.runtime.name;
+  const hint = `pass a release asset URL, or declare the runtime name of ${chain.chain} in the environment`;
+  return assetStem(selectRuntimeAsset(input, role, chain, repo, hint)).replace('-v*', '').replaceAll('-', '_');
+}
+
+// Returns the runtime name and the artifact of the calling run, matching `namePattern`, that contains
+// the chain's runtime. Fails unless exactly one such artifact contains it.
 async function findArtifactRuntime(input, role, chain, namePattern, artifacts) {
   const all = await artifacts.list();
-  const named = all.filter((artifact) => matchesPattern(artifact.name, namePattern));
-  if (named.length === 0) {
+  const nameMatches = all.filter((artifact) => matchesPattern(artifact.name, namePattern));
+  if (nameMatches.length === 0) {
     throw new Error(
-      `${input}: ${artifacts.runUrl} has no artifact named ${namePattern}; it has ${all.map(describeArtifact).join(', ') || 'none'}`,
+      `${input}: ${artifacts.runUrl} has no artifact matching ${namePattern}; its artifacts are ${all.map(describeArtifact).join(', ') || 'none'}`,
     );
   }
-  const expired = named.filter((artifact) => artifact.expired);
+  const expired = nameMatches.filter((artifact) => artifact.expired);
   if (expired.length > 0) {
     throw new Error(`${input}: the artifacts ${expired.map(describeArtifact).join(', ')} of ${artifacts.runUrl} expired`);
   }
-  const runtime = runtimeFile(
-    input,
-    role,
-    chain,
-    artifacts.repo,
-    `pass a release asset URL, or declare the runtime name of ${chain.chain} with the repo_url github.com/${artifacts.repo}`,
-  );
-  const holding = [];
+  const name = selectArtifactRuntimeName(input, role, chain, artifacts.repo);
+  const runtimeArtifacts = [];
   const contents = [];
-  for (const artifact of named) {
-    const files = (await artifacts.listEntries(artifact)).map((entry) => entry.split('/').pop());
-    const stems = [...new Set(files.filter(runtime.matches).map(assetStem))];
-    if (stems.length > 0) holding.push({ artifact, stems });
-    contents.push(`${describeArtifact(artifact)} holds ${files.join(', ') || 'nothing'}`);
+  for (const artifact of nameMatches) {
+    const files = (await artifacts.listEntries(artifact)).map((entry) => entry.split('/').pop()).filter(Boolean);
+    if (files.some((file) => isWasmOf(name, file))) runtimeArtifacts.push(artifact);
+    contents.push(`${describeArtifact(artifact)} contains ${files.join(', ') || 'nothing'}`);
   }
-  if (holding.length !== 1) {
+  if (runtimeArtifacts.length !== 1) {
     throw new Error(
-      `${input}: ${holding.length} artifacts named ${namePattern} of ${artifacts.runUrl} hold ${runtime.described}, not one: ${contents.join('; ')}`,
+      `${input}: exactly one artifact matching ${namePattern} of ${artifacts.runUrl} must contain ${name}*.wasm; ` +
+        `${runtimeArtifacts.length} do: ${contents.join('; ')}`,
     );
   }
-  const [{ artifact, stems }] = holding;
-  if (stems.length !== 1) {
-    throw new Error(`${input}: ${describeArtifact(artifact)} holds ${stems.length} runtimes named ${runtime.described}, not one: ${stems.join(', ')}`);
-  }
-  return { name: stems[0], artifact };
+  return { name, artifact: runtimeArtifacts[0] };
+}
+
+// Whether `file` is a wasm of the runtime `name` in some encoding, as env-manager picks one.
+function isWasmOf(name, file) {
+  return file.endsWith('.wasm') && (file === `${name}.wasm` || file.startsWith(`${name}.`));
 }
 
 function describeArtifact(artifact) {
   return `${artifact.name} (${artifact.id})`;
 }
 
-// Whether `name` matches `pattern`, where each `*` stands for one or more characters.
+// Whether `name` matches `pattern`, where each `*` matches zero or more characters.
 function matchesPattern(name, pattern) {
   const parts = pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'));
-  return new RegExp(`^${parts.join('.+')}$`).test(name);
+  return new RegExp(`^${parts.join('.*')}$`).test(name);
 }
 
 function findSatellites(definition, input, names) {

@@ -1,5 +1,5 @@
-// Looks up the artifacts of the calling workflow run, for the `artifact:` runtime inputs. The token
-// needs `actions: read` on the run's repository.
+// Lists the calling run's artifacts and their files, for the `artifact:` runtime inputs. The token
+// requires `actions: read` on the run's repository.
 import { fetchWithRetries } from './http.js';
 
 export function runArtifacts(token, repo, runId) {
@@ -12,20 +12,25 @@ export function runArtifacts(token, repo, runId) {
   let artifacts;
   const entries = new Map();
 
+  // The newest artifact of each name: a re-run of failed jobs keeps the earlier attempt's artifacts.
   async function fetchArtifacts() {
-    const all = [];
-    for (let page = 1; ; page++) {
-      const url = `https://api.github.com/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100&page=${page}`;
+    const newest = new Map();
+    let listed = 0;
+    for (let pageNumber = 1; ; pageNumber++) {
+      const url = `https://api.github.com/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100&page=${pageNumber}`;
       const response = await fetchWithRetries(url, { headers });
       if (!response.ok) {
         throw new Error(
           `GitHub returned ${response.status} for the artifacts of ${runUrl}; ` +
-            `listing them needs a github_token with actions: read: ${response.text}`,
+            `listing them requires a github_token with actions: read: ${response.text}`,
         );
       }
-      const { total_count, artifacts } = JSON.parse(response.text);
-      all.push(...artifacts.map(({ id, name, expired, digest }) => ({ id, name, expired, digest })));
-      if (artifacts.length === 0 || all.length >= total_count) return all;
+      const { total_count, artifacts: page } = JSON.parse(response.text);
+      for (const { id, name, expired, digest } of page) {
+        if ((newest.get(name)?.id ?? 0) < id) newest.set(name, { id, name, expired, digest });
+      }
+      listed += page.length;
+      if (page.length === 0 || listed >= total_count) return [...newest.values()];
     }
   }
 
@@ -36,7 +41,7 @@ export function runArtifacts(token, repo, runId) {
       throw new Error(`GitHub returned ${response.status} for the zip of the artifact ${artifact.name} (${artifact.id}) of ${runUrl}`);
     }
     try {
-      return zipEntryNames(response.bytes);
+      return readZipEntryNames(response.bytes);
     } catch (error) {
       throw new Error(`the zip of the artifact ${artifact.name} (${artifact.id}) of ${runUrl}: ${error.message}`);
     }
@@ -58,9 +63,8 @@ export function runArtifacts(token, repo, runId) {
   };
 }
 
-// Reads the paths of a zip's files from its central directory, which the end of central directory
-// record at the end of the zip locates.
-export function zipEntryNames(zip) {
+// Returns the paths of the files in a zip. Fails on a ZIP64 zip.
+export function readZipEntryNames(zip) {
   const end = zip.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
   if (end < 0) throw new Error("it isn't a zip");
   const count = zip.readUInt16LE(end + 10);
