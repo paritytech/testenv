@@ -61,7 +61,7 @@ inputs:
     description: env-manager's address.
     default: https://env-manager.netbird.parity.io
   github_token:
-    description: Reads releases, to resolve @latest and find runtime assets, and lists the calling run's artifacts, which requires actions read permission.
+    description: Reads releases, to resolve @latest and find runtime assets, and the calling run's artifacts. On a public repository reading the artifacts needs no extra permission; on a private one it requires actions read permission.
     default: ${{ github.token }}
 
 outputs:

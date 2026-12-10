@@ -190,7 +190,7 @@ function selectRuntimeAsset(input, role, chain, repo, hint) {
 }
 
 // Returns the runtime name to find in an artifact: the chain's declared one, else the stem of the role's
-// asset from `repo` the way srtool names a build, without the spec version and with "_" for "-", e.g.
+// asset from `repo` the way srtool calls a build, without the spec version and with "_" for "-", e.g.
 // asset_hub_westend_runtime for asset-hub-westend_runtime-v*.compact.compressed.wasm.
 function selectArtifactRuntimeName(input, role, chain, repo) {
   if (chain.runtime?.name) return chain.runtime.name;

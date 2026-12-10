@@ -35,12 +35,12 @@ describe('readZipEntryNames', () => {
   });
 
   it('reject a ZIP64 zip', () => {
-    // -fz makes zip write the ZIP64 records, and from stdin it marks the central directory's offset as in them.
+    // -fz makes zip write the ZIP64 records and mark the central directory's offset as in them.
     execFileSync('zip', ['-q', '-fz', 'zip64.zip', '-'], { cwd: directory, input: 'runtime' });
     assert.throws(() => readZipEntryNames(readFileSync(path.join(directory, 'zip64.zip'))), /ZIP64/);
   });
 
-  it('reject a file that is no zip', () => {
+  it("reject a file that isn't a zip", () => {
     assert.throws(() => readZipEntryNames(Buffer.from('not a zip')), /isn't a zip/);
   });
 });
@@ -73,7 +73,7 @@ describe('runArtifacts', () => {
     assert.equal(requested.length, 2);
   });
 
-  it('name actions: read when GitHub refuses the list', async () => {
+  it('report actions: read when GitHub rejects the list', async () => {
     globalThis.fetch = async () => new Response('{"message":"Resource not accessible by integration"}', { status: 403 });
     await assert.rejects(runArtifacts('token', 'paritytech/testenv', '7').list(), /actions: read/);
   });

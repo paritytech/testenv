@@ -329,7 +329,7 @@ describe('runtimes of the calling run', () => {
     });
   });
 
-  // release-automation's srtool builds, in the shape its run 48394961493 uploaded them.
+  // release-automation's srtool builds, in the shape its release runs upload them.
   const srtoolRun = (directory, runtime, id, name) => ({
     id,
     name,

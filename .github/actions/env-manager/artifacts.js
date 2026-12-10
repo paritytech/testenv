@@ -1,5 +1,5 @@
-// Lists the calling run's artifacts and their files, for the `artifact:` runtime inputs. The token
-// requires `actions: read` on the run's repository.
+// Lists the calling run's artifacts and their files, for the `artifact:` runtime inputs. On a private
+// repository the token requires `actions: read`.
 import { fetchWithRetries } from './http.js';
 
 export function runArtifacts(token, repo, runId) {
@@ -12,7 +12,7 @@ export function runArtifacts(token, repo, runId) {
   let artifacts;
   const entries = new Map();
 
-  // The newest artifact of each name: a re-run of failed jobs keeps the earlier attempt's artifacts.
+  // The newest artifact of each name: a re-run of failed jobs leaves the earlier attempt's artifacts.
   async function fetchArtifacts() {
     const newest = new Map();
     let listed = 0;
@@ -22,7 +22,7 @@ export function runArtifacts(token, repo, runId) {
       if (!response.ok) {
         throw new Error(
           `GitHub returned ${response.status} for the artifacts of ${runUrl}; ` +
-            `listing them requires a github_token with actions: read: ${response.text}`,
+            `on a private repository, listing them requires a github_token with actions: read: ${response.text}`,
         );
       }
       const { total_count, artifacts: page } = JSON.parse(response.text);
@@ -38,7 +38,10 @@ export function runArtifacts(token, repo, runId) {
     const url = `https://api.github.com/repos/${repo}/actions/artifacts/${artifact.id}/zip`;
     const response = await fetchWithRetries(url, { headers }, { binary: true });
     if (!response.ok) {
-      throw new Error(`GitHub returned ${response.status} for the zip of the artifact ${artifact.name} (${artifact.id}) of ${runUrl}`);
+      throw new Error(
+        `GitHub returned ${response.status} for the zip of the artifact ${artifact.name} (${artifact.id}) of ${runUrl}; ` +
+          'on a private repository, downloading it requires a github_token with actions: read',
+      );
     }
     try {
       return readZipEntryNames(response.bytes);
