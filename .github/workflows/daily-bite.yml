@@ -5,7 +5,7 @@
 # is not cut short: the instance is deleted by the server's hourly expiry pass
 # once it is running.
 #
-# The server runs at most 2 bites at once (EM_FORK_MAX_CONCURRENT). The
+# The server runs at most 2 bites at once (EM_FORK_MAX_CONCURRENT).
 #
 # The environments are the ones the service lists whose name ends in `-fork`.
 # Of those, any that is not a fork, or pins its block (`rc_at`), is skipped:
