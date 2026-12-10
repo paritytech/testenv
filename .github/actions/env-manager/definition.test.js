@@ -41,12 +41,45 @@ function read(environment) {
   return readYaml(path.join(environments, `${environment}.yaml`));
 }
 
-async function override(environment, overrides) {
-  return (await applyOverrides(read(environment), overrides, releases)).definition;
+// The artifacts of a run of `repo`, given as { id, name, expired, digest, files }.
+function runArtifacts(repo, artifacts) {
+  return {
+    repo,
+    runUrl: `https://github.com/${repo}/actions/runs/7`,
+    async list() {
+      return artifacts.map(({ files, ...artifact }) => artifact);
+    },
+    async listEntries(artifact) {
+      return artifacts.find((each) => each.id === artifact.id).files;
+    },
+  };
 }
 
-async function changes(environment, overrides) {
-  return (await applyOverrides(read(environment), overrides, releases)).changes;
+const digest = (n) => `sha256:${String(n).repeat(64)}`;
+
+// individuality-community's e2e build: one zip with both runtimes, in each encoding.
+const individualityRun = runArtifacts('paritytech/individuality-community', [
+  { id: 11, name: 'release-gate-fork-logs-previewnet-target', expired: false, digest: digest(1), files: ['fork.log'] },
+  {
+    id: 12,
+    name: 'e2e-runtime-wasm',
+    expired: false,
+    digest: digest(2),
+    files: [
+      'next_asset_hub_paseo_runtime.compact.compressed.wasm',
+      'next_asset_hub_paseo_runtime.wasm',
+      'next_people_paseo_runtime.compact.compressed.wasm',
+      'next_people_paseo_runtime.wasm',
+    ],
+  },
+]);
+
+async function override(environment, overrides, artifacts = individualityRun) {
+  return (await applyOverrides(read(environment), overrides, { releases, artifacts })).definition;
+}
+
+async function changes(environment, overrides, artifacts = individualityRun) {
+  return (await applyOverrides(read(environment), overrides, { releases, artifacts })).changes;
 }
 
 const parachain = (definition, chain) => definition.parachains.find((para) => para.chain === chain);
@@ -57,7 +90,7 @@ describe('no override inputs', () => {
     it(`leave ${file} unchanged`, async () => {
       const definition = readYaml(path.join(environments, file));
       const empty = Object.fromEntries(OVERRIDE_INPUTS.map((name) => [name, '']));
-      assert.deepEqual(await applyOverrides(definition, empty, releases), { definition, changes: [] });
+      assert.deepEqual(await applyOverrides(definition, empty, { releases, artifacts: individualityRun }), { definition, changes: [] });
     });
   }
 });
@@ -253,7 +286,8 @@ describe('errors', () => {
     ['westend-stack-fork', { runtime_bulletin: 'paritytech/polkadot-bulletin-chain@v0.0.30-paseo' }, /has no parachain with the role Bulletin/],
     ['paseo-next-v2-fork', { runtime_web3_storage: 'paritytech/web3-storage@v0.5.4-paseo' }, /has no parachain with the role Web3Storage/],
     ['westend-fork', { runtime_asset_hub: 'paritytech/polkadot-sdk@polkadot-stable2612' }, /has no parachain with the role AssetHub/],
-    ['previewnet-fork', { runtime_people: 'artifact:e2e-runtime-wasm' }, /testenv-manager\/issues\/150/],
+    ['previewnet-fork', { binary_polkadot_omni_node: 'artifact:e2e-node-binaries' }, /env-manager runs binaries from images.*<image>:<tag>/],
+    ['previewnet-fork', { service_eth_rpc: 'artifact:e2e-node-binaries' }, /env-manager runs binaries from images.*<image>:<tag>/],
     ['previewnet-fork', { runtime_asset_hub: 'someone/runtimes@v1' }, /takes runtimes from .* not someone\/runtimes; pass a release asset URL/],
     ['previewnet-fork', { runtime_relay: 'paseo-network/runtimes@v9.9.9' }, /has no release v9.9.9/],
     ['westend-stack-fork', { runtime_people: 'paritytech/polkadot-sdk@polkadot-stable2612-1' }, /has 0 assets named people-westend_runtime-v\*/],
@@ -268,6 +302,79 @@ describe('errors', () => {
   for (const [environment, overrides, message] of cases) {
     it(`reject ${JSON.stringify(overrides)} on ${environment}`, async () => {
       await assert.rejects(override(environment, overrides), message);
+    });
+  }
+});
+
+describe('runtimes of the calling run', () => {
+  it("take People's and Asset Hub's runtimes from one artifact on previewnet-fork", async () => {
+    const overrides = { runtime_people: 'artifact:e2e-runtime-wasm', runtime_asset_hub: 'artifact:e2e-runtime-wasm' };
+    const definition = await override('previewnet-fork', overrides);
+    const artifact = { repo: 'paritytech/individuality-community', id: 12, digest: digest(2) };
+    assert.deepEqual(parachain(definition, 'individuality-local').runtime, { name: 'next_people_paseo_runtime', artifact });
+    assert.deepEqual(parachain(definition, 'asset-hub-local').runtime, { name: 'next_asset_hub_paseo_runtime', artifact });
+    assert.deepEqual(await changes('previewnet-fork', overrides), [
+      'runtime_people: artifact:e2e-runtime-wasm → next_people_paseo_runtime of the artifact e2e-runtime-wasm (12) of ' +
+        'https://github.com/paritytech/individuality-community/actions/runs/7 on individuality-local',
+      'runtime_asset_hub: artifact:e2e-runtime-wasm → next_asset_hub_paseo_runtime of the artifact e2e-runtime-wasm (12) of ' +
+        'https://github.com/paritytech/individuality-community/actions/runs/7 on asset-hub-local',
+    ]);
+  });
+
+  it('replace the release of a declared runtime on previewnet', async () => {
+    const definition = await override('previewnet', { runtime_people: 'artifact:e2e-runtime-wasm' });
+    assert.deepEqual(parachain(definition, 'individuality-local').runtime, {
+      name: 'next_people_paseo_runtime',
+      artifact: { repo: 'paritytech/individuality-community', id: 12, digest: digest(2) },
+    });
+  });
+
+  it('take each runtime from the artifact of a glob that holds it on westend-stack-fork', async () => {
+    const run = runArtifacts('paritytech/release-automation', [
+      { id: 21, name: 'e2e-node-binaries', expired: false, digest: digest(1), files: ['polkadot', 'polkadot-parachain'] },
+      { id: 22, name: 'westend-runtime', expired: false, digest: digest(2), files: ['westend_runtime-v1022000.compact.compressed.wasm'] },
+      { id: 23, name: 'people-westend-runtime', expired: false, digest: digest(3), files: ['people-westend_runtime-v1022000.compact.compressed.wasm'] },
+    ]);
+    const definition = await override('westend-stack-fork', { runtime_relay: 'artifact:*-runtime', runtime_people: 'artifact:*-runtime' }, run);
+    assert.deepEqual(definition.relaychain.runtime, {
+      name: 'westend_runtime-v1022000',
+      artifact: { repo: 'paritytech/release-automation', id: 22, digest: digest(2) },
+    });
+    assert.deepEqual(parachain(definition, 'people-westend').runtime, {
+      name: 'people-westend_runtime-v1022000',
+      artifact: { repo: 'paritytech/release-automation', id: 23, digest: digest(3) },
+    });
+  });
+
+  const people = 'next_people_paseo_runtime.compact.compressed.wasm';
+  const cases = [
+    ['no artifact has the name', individualityRun, 'artifact:e2e-runtime', /has no artifact named e2e-runtime; it has release-gate-fork-logs-previewnet-target \(11\), e2e-runtime-wasm \(12\)/],
+    [
+      'two artifacts hold the runtime',
+      runArtifacts('paritytech/individuality-community', [
+        { id: 31, name: 'e2e-runtime-wasm', expired: false, digest: digest(1), files: [people] },
+        { id: 32, name: 'release-runtime-wasm', expired: false, digest: digest(2), files: [people, 'other.wasm'] },
+      ]),
+      'artifact:*-runtime-wasm',
+      /2 artifacts named \*-runtime-wasm of .* hold next_people_paseo_runtime\.compact\.compressed\.wasm, not one: e2e-runtime-wasm \(31\) holds next_people.*; release-runtime-wasm \(32\) holds next_people.*, other\.wasm/,
+    ],
+    ['no artifact holds the runtime', individualityRun, 'artifact:release-gate-*', /0 artifacts named release-gate-\* .* not one: release-gate-fork-logs-previewnet-target \(11\) holds fork\.log/],
+    [
+      'the artifact expired',
+      runArtifacts('paritytech/individuality-community', [{ id: 41, name: 'e2e-runtime-wasm', expired: true, digest: digest(1), files: [] }]),
+      'artifact:e2e-runtime-wasm',
+      /the artifacts e2e-runtime-wasm \(41\) of .* expired/,
+    ],
+    [
+      "the caller's repository has no asset for the role",
+      runArtifacts('someone/runtimes', [{ id: 51, name: 'e2e-runtime-wasm', expired: false, digest: digest(1), files: [people] }]),
+      'artifact:e2e-runtime-wasm',
+      /takes runtimes from .*, not someone\/runtimes; pass a release asset URL, or declare the runtime name of individuality-local/,
+    ],
+  ];
+  for (const [title, run, value, message] of cases) {
+    it(`fail when ${title}`, async () => {
+      await assert.rejects(override('previewnet-fork', { runtime_people: value }, run), message);
     });
   }
 });

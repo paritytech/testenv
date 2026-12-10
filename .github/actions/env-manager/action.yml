@@ -6,9 +6,10 @@ description: Spawns an environment of testenv on env-manager and waits until it 
 # action doesn't declare. Their values take these forms:
 # - a release, <owner>/<repo>@<tag>, where the tag `latest` resolves to the repository's latest release;
 # - an image, <image>:<tag>;
-# - a release asset URL, https://github.com/<owner>/<repo>/releases/download/<tag>/<name>.wasm.
-# artifact:<name>, a build of the calling run, is rejected: env-manager fetches only GitHub releases
-# and images (https://github.com/paritytech/testenv-manager/issues/150).
+# - a release asset URL, https://github.com/<owner>/<repo>/releases/download/<tag>/<name>.wasm;
+# - for a runtime, artifact:<name>, an artifact of the calling run, where a `*` in the name stands for
+#   any text. env-manager downloads it with its own GitHub token and checks it against the digest
+#   GitHub reports. Binaries and services take no artifacts, since env-manager runs them from images.
 inputs:
   environment:
     description: A file name in environments/ without .yaml, e.g. previewnet-fork, unlike pop-e2e's network name; `previewnet` is a network built from genesis, not a fork. It must exist on testenv's main; the definition spawned is the one at the action's commit.
@@ -23,7 +24,7 @@ inputs:
     description: A release or an image for every chain that runs polkadot-parachain, as for binary_polkadot.
     required: false
   runtime_relay:
-    description: The relay chain's runtime, a release or a release asset URL. A chain that already takes its runtime from the release's repository continues to use its declared asset, e.g. previewnet's paseo_fast_runtime; otherwise the asset is the one pop-e2e takes for the role from that repository, e.g. paseo-network/runtimes@v2.5.5 selects paseo_runtime. On a fork it replaces the runtime the live chain runs.
+    description: The relay chain's runtime, a release, a release asset URL or artifact:<name>. A chain that already takes its runtime from the release's repository, or for an artifact the calling repository, continues to use its declared asset, e.g. previewnet's paseo_fast_runtime; otherwise the asset is the one pop-e2e takes for the role from that repository, e.g. paseo-network/runtimes@v2.5.5 selects paseo_runtime. Of the run's artifacts with the name, exactly one must hold that asset, e.g. artifact:e2e-runtime-wasm or artifact:*-runtime. On a fork it replaces the runtime the live chain runs.
     required: false
   runtime_asset_hub:
     description: The runtime of the parachain with the role AssetHub, as for runtime_relay, e.g. paritytech/individuality-community@v0.3.6.
@@ -59,7 +60,7 @@ inputs:
     description: env-manager's address.
     default: https://env-manager.netbird.parity.io
   github_token:
-    description: Reads releases, to resolve @latest and find runtime assets.
+    description: Reads releases, to resolve @latest and find runtime assets, and the calling run's artifacts, which needs actions read permission.
     default: ${{ github.token }}
 
 outputs:

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { envManager } from './api.js';
+import { runArtifacts } from './artifacts.js';
 import { applyOverrides, OVERRIDE_INPUTS, readYaml } from './definition.js';
 import { githubReleases } from './releases.js';
 import { appendSummary, exportVariable, input, run, saveState, setOutput } from './runner.js';
@@ -23,7 +24,12 @@ run(async () => {
   if (bite !== 'fresh' && bite !== 'auto') throw new Error(`bite is fresh or auto, not ${bite}`);
 
   const overrides = Object.fromEntries(OVERRIDE_INPUTS.map((name) => [name, input(name)]));
-  const { definition, changes } = await applyOverrides(readYaml(file), overrides, githubReleases(input('github_token')));
+  const token = input('github_token');
+  const sources = {
+    releases: githubReleases(token),
+    artifacts: runArtifacts(token, process.env.GITHUB_REPOSITORY, process.env.GITHUB_RUN_ID),
+  };
+  const { definition, changes } = await applyOverrides(readYaml(file), overrides, sources);
   for (const change of changes) console.log(change);
   const description =
     input('description') ||

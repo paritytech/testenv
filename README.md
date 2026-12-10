@@ -22,7 +22,9 @@ steps:
   - run: npm test # reads STACK
 ```
 
-The override inputs have the names of polkadot-pop-e2e's release gate inputs, and `action.yml` describes the values they take. Unlike pop-e2e, `environment` is a file name in `environments/`, a build of the calling run (`artifact:`) can't be used, and an image or a release asset URL can be. The runner needs `yq`, which GitHub's hosted runners have.
+The override inputs have the names of polkadot-pop-e2e's release gate inputs, and `action.yml` describes the values they take. Unlike pop-e2e, `environment` is a file name in `environments/`, an image or a release asset URL can be used, and a build of the calling run (`artifact:`) can be used for a runtime only: env-manager runs binaries and services from images. The runner needs `yq`, which GitHub's hosted runners have.
+
+A runtime `artifact:<name>` runs the wasm of the calling run's artifact with that name, where `*` matches any text, as `runtime_people: artifact:e2e-runtime-wasm` or `runtime_relay: artifact:*-runtime`. The action picks the file the calling repository would publish for the chain's role, so the repository must be one the action knows the runtimes of, or one the chain already takes its runtime from. Listing the artifacts needs `actions: read` for `github_token`. env-manager downloads the artifact with its own GitHub token, so the repository must be one that token reads, and the artifact must not have expired when the environment starts.
 
 ## Fork gate
 
