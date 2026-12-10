@@ -78,12 +78,14 @@ jobs:
             mapfile -t candidates < <(echo "$FROM_INPUT" | jq -r 'unique[]')
           else
             # Assigned first: a failure inside `< <(…)` would not stop the step.
+            echo "::warning::listing:"
             listed=$(api environments)
             mapfile -t candidates < <(echo "$listed" | jq -r '[.[].name | select(endswith("-fork"))] | unique[]')
           fi
 
           chosen=()
           for name in "${candidates[@]}"; do
+            echo "::warning::${name}:"
             # The declaration's `type`: `{"fork": {"rc_at": …}}` for a fork.
             detail=$(api "environments/${name}")
             fork=$(echo "$detail" | jq -c '.definition.type.fork? // empty')
