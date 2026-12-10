@@ -5,7 +5,7 @@ relaychain:
   chain: paseo-local
   program:
     name: polkadot
-    version: polkadot-stable2609
+    version: polkadot-stable2611
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/polkadot
     extra_bins:

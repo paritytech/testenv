@@ -4,7 +4,7 @@ relaychain:
   chain: paseo-local
   program:
     name: polkadot
-    version: polkadot-stable2609
+    version: polkadot-stable2611
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/polkadot
     extra_bins: [polkadot-execute-worker, polkadot-prepare-worker]
@@ -26,13 +26,13 @@ parachains:
     extra_cores: 2
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2609
+      version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based"]
     runtime:
       name: next_asset_hub_paseo_runtime
-      version: v0.3.4
+      version: v0.3.7
       repo_url: github.com/paritytech/individuality-community
     genesis_patches:
       - name: dotns
@@ -73,13 +73,13 @@ parachains:
     para_id: 1502
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2609
+      version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based", "--enable-statement-store"]
     runtime:
       name: next_people_paseo_runtime
-      version: v0.3.4
+      version: v0.3.7
       repo_url: github.com/paritytech/individuality-community
     genesis_patches:
       # Without the collections a registration is accepted and lands nowhere.
@@ -111,20 +111,20 @@ parachains:
     para_id: 1501
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2609
+      version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based", "--ipfs-server"]
     runtime:
       name: bulletin_paseo_runtime
-      version: v0.0.26-paseo
+      version: v0.0.30-paseo
       repo_url: https://github.com/paritytech/polkadot-bulletin-chain
   - chain: web3-storage-local
     role: Web3Storage
     para_id: 1600
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2609
+      version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based"]
@@ -188,10 +188,10 @@ satellites:
     timeout: 600s
   - kind: program
     name: eth-rpc
-    version: polkadot-stable2609
+    version: polkadot-stable2611
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/eth-rpc
-    image_tag: stable2609
+    image_tag: stable2611
     extra_args:
       - --node-rpc-url
       - "{{chain.asset-hub-local.rpc_ws}}"
@@ -269,11 +269,11 @@ satellites:
     ports: { turn: 3478 }
   - kind: program
     name: dub
-    version: v0.8.0
+    version: v0.10.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
     # The testnet build is the one matching next_people_paseo_runtime v0.3.4.
-    image_tag: v0.8.0-testnet
+    image_tag: v0.10.0-testnet
     extra_args: [--role, all-in-one]
     env:
       DEVICE_ATTESTATION_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/identity
@@ -297,10 +297,10 @@ satellites:
     depends_on: [dub-db, eturnal]
   - kind: program
     name: dub-chain-writer
-    version: v0.8.0
+    version: v0.10.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
-    image_tag: v0.8.0-testnet
+    image_tag: v0.10.0-testnet
     command: dub
     extra_args: [--role, device-attestation-chain-writer]
     env:
@@ -313,10 +313,10 @@ satellites:
     depends_on: [dub, asset-hub-setup, people-setup]
   - kind: program
     name: dub-invite-pool
-    version: v0.8.0
+    version: v0.10.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
-    image_tag: v0.8.0-testnet
+    image_tag: v0.10.0-testnet
     command: dub
     extra_args: [--role, invite-tickets-pool]
     env:

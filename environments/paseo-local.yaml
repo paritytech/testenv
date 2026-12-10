@@ -4,12 +4,12 @@ relaychain:
   chain: paseo-local
   program:
     name: polkadot
-    version: polkadot-stable2609
+    version: polkadot-stable2611
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/polkadot
     extra_bins: [polkadot-execute-worker, polkadot-prepare-worker]
   runtime:
     name: paseo_runtime
-    version: v2.4.4
+    version: v2.5.5
     repo_url: github.com/paseo-network/runtimes
 parachains: []
