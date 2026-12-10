@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # The delay gives a compromised release time to be reported. GitHub raises no alerts
+  # for actions pinned to a commit, so a fix for a vulnerable one also waits the week.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"

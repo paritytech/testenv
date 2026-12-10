@@ -1,0 +1,45 @@
+name: env-manager check
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/env-manager-check.yml
+      - .github/actions/env-manager/**
+      - '!.github/actions/env-manager/*.test.js'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: env-manager-check-${{ github.event.pull_request.number }}
+
+jobs:
+  # paseo-local: a relay chain from genesis, the quickest environment to run.
+  check:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: paseo
+        uses: ./.github/actions/env-manager
+        with:
+          environment: paseo-local
+          runtime_relay: paseo-network/runtimes@v2.5.0-relay
+          description: env-manager check for ${{ github.event.pull_request.html_url }}
+          api_key: ${{ secrets.ENV_MANAGER_API_KEY }}
+
+      # paseo-local doesn't publish a stack descriptor.
+      - name: Check the instance runs the overridden runtime
+        env:
+          ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
+          INSTANCE_URL: ${{ steps.paseo.outputs.instance_url }}
+          STACK_URL: ${{ steps.paseo.outputs.stack_url }}
+        # The owner is the one the action sends.
+        run: |
+          curl -sSf -H "X-API-Key: $ENV_MANAGER_API_KEY" -H "X-EM-Owner: github:$GITHUB_REPOSITORY/$GITHUB_WORKFLOW#$GITHUB_RUN_ID" "$INSTANCE_URL" |
+            jq -e '.definition.relaychain.runtime == {"name": "paseo_runtime", "version": "v2.5.0-relay", "repo_url": "github.com/paseo-network/runtimes"}'
+          [ -z "$STACK_URL" ]

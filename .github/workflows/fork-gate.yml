@@ -1,0 +1,100 @@
+name: Fork gate
+
+# Runs polkadot-pop-e2e's chain tests against this PR's definition of each fork it changes,
+# spawned on the deployed env-manager. It runs on every PR so that `gate result`, the check
+# main requires, always reports.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-gate-${{ github.event.pull_request.number }}
+
+jobs:
+  networks:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      # Keys are the networks the gate runs; a change to a file under `all` runs every network.
+      - id: changed
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+        with:
+          files_yaml: |
+            previewnet:
+              - environments/previewnet-fork.yaml
+            paseo-next-v2:
+              - environments/paseo-next-v2-fork.yaml
+            westend:
+              - environments/westend-stack-fork.yaml
+            all:
+              - .github/workflows/fork-gate.yml
+              - .github/actions/env-manager/**
+              - '!.github/actions/env-manager/*.test.js'
+
+      - id: list
+        env:
+          KEYS: ${{ steps.changed.outputs.changed_keys }}
+        run: |
+          if [[ " $KEYS " == *" all "* ]]; then
+            KEYS="previewnet paseo-next-v2 westend"
+          fi
+          echo "list=$(jq -cn --arg keys "$KEYS" '$keys | split(" ") | map(select(. != ""))')" | tee -a "$GITHUB_OUTPUT"
+
+  # Skipped when only a fork file was deleted, and on Dependabot's PRs, whose runs
+  # don't get the Actions secret; the actions it bumps run in `networks` above.
+  gate:
+    needs: networks
+    if: needs.networks.outputs.list != '[]' && github.event.pull_request.user.login != 'dependabot[bot]'
+    strategy:
+      fail-fast: false
+      matrix:
+        network: ${{ fromJSON(needs.networks.outputs.list) }}
+    runs-on: ubuntu-latest
+    # A fork's bite and spawn take up to two hours.
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - id: fork
+        uses: ./.github/actions/env-manager
+        with:
+          environment: ${{ fromJSON('{"previewnet":"previewnet-fork","paseo-next-v2":"paseo-next-v2-fork","westend":"westend-stack-fork"}')[matrix.network] }}
+          api_key: ${{ secrets.ENV_MANAGER_API_KEY }}
+
+      # Without a stack URL, pop-e2e would test the live network instead of the fork.
+      - name: Check the fork publishes a stack descriptor
+        env:
+          NETWORK: ${{ matrix.network }}
+          STACK_URL: ${{ steps.fork.outputs.stack_url }}
+        run: |
+          if [ -z "$STACK_URL" ]; then
+            echo "::error::the $NETWORK fork doesn't publish a stack descriptor"
+            exit 1
+          fi
+
+      - uses: paritytech/polkadot-pop-e2e/.github/actions/chain-tests@afa368221f7f1281b40e54c24e9d6cab51d5d479 # main
+        timeout-minutes: 25
+        with:
+          network: ${{ matrix.network }}
+          stack_url: ${{ steps.fork.outputs.stack_url }}
+
+  result:
+    name: gate result
+    needs: [networks, gate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NETWORKS: ${{ needs.networks.result }}
+          GATE: ${{ needs.gate.result }}
+        run: |
+          echo "networks: $NETWORKS, gate: $GATE"
+          [ "$NETWORKS" = success ] && { [ "$GATE" = success ] || [ "$GATE" = skipped ]; }
