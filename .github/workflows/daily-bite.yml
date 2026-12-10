@@ -1,26 +1,15 @@
-# Bites forked environments fresh once a day, so that an unpinned `auto` fork
-# spawn finds a recent published bite to run from instead of syncing the live
-# chains for hours (testenv-manager's adrs/fork-bite-reuse.md §4).
+# Bites forked environments fresh once a day
 #
 # Each environment is spawned as an ordinary instance with `"bite": "fresh"`
-# and a short `ttl`. Its bite is published to the bucket by the cluster Job
-# before the network comes up, and stays there when the instance is deleted.
-# A pending instance never expires, so a bite that takes longer than the TTL
+# and a short `ttl`. A pending instance never expires, so a bite that takes longer than the TTL
 # is not cut short: the instance is deleted by the server's hourly expiry pass
 # once it is running.
 #
 # The server runs at most 2 bites at once (EM_FORK_MAX_CONCURRENT). The
-# environments are bitten as a matrix limited to that many jobs at a time, and
-# each job waits until its bite is done before giving its place to the next
-# environment, so this workflow never queues more bites than there are slots.
-# User forks share the same slots: one started meanwhile still queues there.
 #
 # The environments are the ones the service lists whose name ends in `-fork`.
 # Of those, any that is not a fork, or pins its block (`rc_at`), is skipped:
 # a pinned fork's bite is the same state every day.
-#
-# Needs a server biting in cluster Jobs (`EM_FORK_BITE_RUNNER=k8s-job`); with
-# the local runner nothing is published.
 #
 # Configuration:
 #   secrets.ENV_MANAGER_API_KEY   the NetBird proxy's API key, sent as X-API-Key
