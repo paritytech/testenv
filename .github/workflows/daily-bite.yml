@@ -1,0 +1,216 @@
+# Bites forked environments fresh once a day
+#
+# Each environment is spawned as an ordinary instance with `"bite": "fresh"`
+# and a short `ttl`. A pending instance never expires, so a bite that takes longer than the TTL
+# is not cut short: the instance is deleted by the server's hourly expiry pass
+# once it is running.
+#
+# The server runs at most 2 bites at once (EM_FORK_MAX_CONCURRENT).
+#
+# The environments are the ones the service lists whose name ends in `-fork`.
+# Of those, any that is not a fork, or pins its block (`rc_at`), is skipped:
+# a pinned fork's bite is the same state every day.
+#
+# Configuration:
+#   secrets.ENV_MANAGER_API_KEY   the NetBird proxy's API key, sent as X-API-Key
+#   vars.ENV_MANAGER_URL          optional; the service's base URL
+name: Daily fresh bite
+
+on:
+  schedule:
+    # Off-hours: a bite holds one of the server's bite slots, which user forks
+    # queue behind.
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      environments:
+        description: 'JSON list of environments to bite; blank for every unpinned "-fork" environment'
+        required: false
+        default: ""
+      ttl:
+        description: "Seconds after spawn until the instance may be deleted"
+        required: false
+        default: "3600"
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  ENV_MANAGER_URL: ${{ vars.ENV_MANAGER_URL || 'https://env-manager.netbird.parity.io' }}
+
+jobs:
+  environments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    env:
+      ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
+      OWNER: github:${{ github.repository }}/daily-bite#${{ github.run_id }}
+    steps:
+      - name: Choose the environments
+        id: list
+        env:
+          FROM_INPUT: ${{ inputs.environments }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ENV_MANAGER_API_KEY:-}" ]; then
+            echo "::error::secrets.ENV_MANAGER_API_KEY is not set"
+            exit 1
+          fi
+          api() {
+            curl -sS --fail-with-body \
+              --retry 3 --retry-all-errors --retry-delay 10 \
+              -H "X-API-Key: ${ENV_MANAGER_API_KEY}" \
+              -H "X-EM-Owner: ${OWNER}" \
+              "${ENV_MANAGER_URL}/api/v1/$1"
+          }
+
+          if [ -n "${FROM_INPUT:-}" ]; then
+            if ! echo "$FROM_INPUT" | jq -e 'type == "array" and length > 0 and all(type == "string")' >/dev/null; then
+              echo "::error::the 'environments' input must be a non-empty JSON list of environment names"
+              exit 1
+            fi
+            mapfile -t candidates < <(echo "$FROM_INPUT" | jq -r 'unique[]')
+          else
+            # Assigned first: a failure inside `< <(…)` would not stop the step.
+            listed=$(api environments)
+            mapfile -t candidates < <(echo "$listed" | jq -r '[.[].name | select(endswith("-fork"))] | unique[]')
+          fi
+
+          chosen=()
+          for name in "${candidates[@]}"; do
+            # The declaration's `type`: `{"fork": {"rc_at": …}}` for a fork.
+            detail=$(api "environments/${name}")
+            fork=$(echo "$detail" | jq -c '.definition.type.fork? // empty')
+            if [ -z "$fork" ]; then
+              echo "::warning::${name}: not a fork; skipped"
+            elif [ "$(echo "$fork" | jq -r '.rc_at // empty')" != "" ]; then
+              echo "${name}: pinned at $(echo "$fork" | jq -r '.rc_at'); skipped"
+            else
+              echo "${name}: bitten fresh"
+              chosen+=("$name")
+            fi
+          done
+
+          if [ ${#chosen[@]} -eq 0 ]; then
+            echo "::error::no unpinned fork environment to bite"
+            exit 1
+          fi
+          echo "list=$(printf '%s\n' "${chosen[@]}" | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  bite:
+    needs: environments
+    runs-on: ubuntu-latest
+    # The server's bite timeout (2h by default) and its preparation (10m),
+    # plus time queued behind user forks holding a slot.
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      # The server's bite slots (EM_FORK_MAX_CONCURRENT).
+      max-parallel: 2
+      matrix:
+        environment: ${{ fromJSON(needs.environments.outputs.list) }}
+    env:
+      ENV_MANAGER_API_KEY: ${{ secrets.ENV_MANAGER_API_KEY }}
+      ENVIRONMENT: ${{ matrix.environment }}
+      OWNER: github:${{ github.repository }}/daily-bite#${{ github.run_id }}
+    steps:
+      - name: Spawn ${{ matrix.environment }} with a fresh bite
+        id: spawn
+        env:
+          TTL: ${{ inputs.ttl || '3600' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ENV_MANAGER_API_KEY:-}" ]; then
+            echo "::error::secrets.ENV_MANAGER_API_KEY is not set"
+            exit 1
+          fi
+          case "$TTL" in
+            ''|*[!0-9]*) echo "::error::ttl must be a whole number of seconds, not '$TTL'"; exit 1 ;;
+          esac
+
+          # One spawn per environment and day: a retried or re-run job gets the
+          # instance the first one created instead of starting another bite.
+          key="daily-bite-${ENVIRONMENT}-$(date -u +%F)"
+          body=$(jq -n \
+            --arg description "daily fresh bite (${RUN_URL})" \
+            --argjson ttl "$TTL" \
+            '{description: $description, bite: "fresh", ttl: $ttl}')
+
+          response=$(curl -sS --fail-with-body \
+            --retry 3 --retry-all-errors --retry-delay 10 \
+            -X POST "${ENV_MANAGER_URL}/api/v1/instance/${ENVIRONMENT}" \
+            -H "X-API-Key: ${ENV_MANAGER_API_KEY}" \
+            -H "X-EM-Owner: ${OWNER}" \
+            -H "Idempotency-Key: ${key}" \
+            -H 'Content-Type: application/json' \
+            -d "$body")
+
+          id=$(echo "$response" | jq -r '.instance_id')
+          echo "Spawned ${id} from ${ENVIRONMENT}"
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
+
+      # Holds this job's place in the matrix until the bite no longer needs
+      # its slot: the instance records its bite once the bite is done, before
+      # the network is spawned from it.
+      - name: Wait for the bite
+        env:
+          ID: ${{ steps.spawn.outputs.id }}
+        run: |
+          set -uo pipefail
+          url="${ENV_MANAGER_URL}/api/v1/instance/${ID}"
+          last=""
+          while true; do
+            if ! detail=$(curl -sS --fail-with-body \
+              --retry 3 --retry-all-errors --retry-delay 10 \
+              -H "X-API-Key: ${ENV_MANAGER_API_KEY}" \
+              -H "X-EM-Owner: ${OWNER}" \
+              "$url"); then
+              echo "::error::could not read ${ID}: ${detail}"
+              exit 1
+            fi
+
+            status=$(echo "$detail" | jq -r '.status')
+            # Progress only: a failed read is skipped, not fatal.
+            event=$(curl -sS --fail \
+              -H "X-API-Key: ${ENV_MANAGER_API_KEY}" \
+              -H "X-EM-Owner: ${OWNER}" \
+              "${url}/events" 2>/dev/null \
+              | jq -r 'last | select(.) | "\(.stage): \(.message)"' 2>/dev/null || true)
+            if [ -n "$event" ] && [ "$event" != "$last" ]; then
+              echo "$(date -u +%T) ${event}"
+              last="$event"
+            fi
+
+            location=$(echo "$detail" | jq -r '.bite.location // empty')
+            height=$(echo "$detail" | jq -r '.bite.height // empty')
+            if [ "$status" = "failed" ]; then
+              reason=$(echo "$detail" | jq -r '.failure.reason // "no reason given"')
+              if [ -n "$location" ]; then
+                echo "::warning::${ENVIRONMENT}: bite published at ${location}, but the instance failed: ${reason}"
+                break
+              fi
+              echo "::error::${ENVIRONMENT}: the bite failed: ${reason}"
+              exit 1
+            fi
+            if [ -n "$height" ] || [ "$status" != "pending" ]; then
+              break
+            fi
+            sleep 60
+          done
+
+          if [ -z "$location" ]; then
+            echo "::warning::${ENVIRONMENT}: the bite finished but was not published; does the server bite in cluster Jobs?"
+          fi
+          echo "${ENVIRONMENT}: bite ${location:-unpublished} from relay block ${height:-?} (instance ${ID}, status ${status})"
+          {
+            echo "### ${ENVIRONMENT}"
+            echo "- Instance: \`${ID}\` (${status})"
+            echo "- Bite: \`${location:-unpublished}\` from relay block ${height:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
