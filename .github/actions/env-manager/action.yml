@@ -43,7 +43,7 @@ inputs:
     description: A release or an image for the eth-rpc satellite. A release sets its version, repo_url and image_tag (the tag minus "polkadot-"), e.g. paritytech/polkadot-sdk@polkadot-stable2612. An image sets its image and image_tag.
     required: false
   service_device_uniqueness_backend:
-    description: A release or an image for the dub, dub-chain-writer and dub-invite-pool satellites, as for service_eth_rpc. The image tag of a release contains the suffix the definition adds, e.g. paritytech/device-uniqueness-backend-community@v0.11.0 runs v0.11.0-testnet.
+    description: A release or an image for the dub, dub-chain-writer and dub-invite-pool satellites, as for service_eth_rpc. A release from v0.12.0 runs its one image, e.g. paritytech/device-uniqueness-backend-community@v0.12.0 runs v0.12.0; an earlier release runs its testnet image, e.g. v0.11.0 runs v0.11.0-testnet.
     required: false
   service_storage_provider_node:
     description: A provider release of the storage-provider satellite's repository, e.g. paritytech/web3-storage@v0.5.2-provider.

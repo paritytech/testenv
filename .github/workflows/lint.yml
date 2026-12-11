@@ -29,3 +29,9 @@ jobs:
       # Also checks that every environment is spawned unchanged without override inputs.
       - name: env-manager action and baseline sync tests
         run: node --test .github/actions/env-manager/*.test.js .github/baseline-sync/*.test.js
+
+      # env-manager refuses a duplicate key in any environment file, and then spawns nothing;
+      # yq, which the tests above read through, keeps the last value instead.
+      - name: No duplicate keys in environments
+        run: |
+          pipx run --spec yamllint==1.37.1 yamllint -d '{rules: {key-duplicates: enable}}' environments/
