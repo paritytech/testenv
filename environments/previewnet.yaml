@@ -181,7 +181,6 @@ satellites:
     args:
       - PeopleLite.increase_attestation_allowance 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY 1000
       - ProofOfInk.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
-      - Game.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
       # Instance 0 over the payment asset; a coin of denomination 0 is worth 10000 units (0.01 XTRNL),
       # as in individuality's setup.
       - 'Coinage.create_sufficient_instance {"parents":1,"interior":{"type":"X3","value":[{"type":"Parachain","value":1500},{"type":"PalletInstance","value":50},{"type":"GeneralIndex","value":"50000413"}]}} 10000'
@@ -281,6 +280,7 @@ satellites:
       INVITE_TICKETS_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/invite_tickets
       PEOPLE_RPC_URL: "{{chain.individuality-local.rpc_ws}}"
       PEOPLE_NETWORK: paseo
+      PEOPLE_SS58_PREFIX: "42"
       ATTESTER_ACCOUNT: 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY
       # DUB's published dev pair: the public key cannot be derived from a generated secret.
       JWT_ED25519_SECRET: "0x0101010101010101010101010101010101010101010101010101010101010101"
