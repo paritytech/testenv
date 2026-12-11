@@ -105,7 +105,6 @@ satellites:
     args:
       - PeopleLite.increase_attestation_allowance 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY 1000
       - ProofOfInk.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
-      - Game.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
     timeout: 600s
   - kind: program
     name: eth-rpc
@@ -190,17 +189,18 @@ satellites:
     ports: { turn: 3478 }
   - kind: program
     name: dub
-    version: v0.10.0
+    version: v0.11.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
     # The testnet build is the one matching next_people_paseo_runtime v0.3.6.
-    image_tag: v0.10.0-testnet
+    image_tag: v0.11.0-testnet
     extra_args: [--role, all-in-one]
     env:
       DEVICE_ATTESTATION_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/identity
       INDEXER_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/username_indexer
       INVITE_TICKETS_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/invite_tickets
       PEOPLE_RPC_URL: "{{chain.individuality-local.rpc_ws}}"
+      PEOPLE_SS58_PREFIX: "42"
       ASSET_HUB_RPC_URL: "{{chain.asset-hub-local.rpc_ws}}"
       PEOPLE_NETWORK: paseo
       ATTESTER_ACCOUNT: 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY
@@ -220,10 +220,10 @@ satellites:
     depends_on: [dub-db, eturnal]
   - kind: program
     name: dub-chain-writer
-    version: v0.10.0
+    version: v0.11.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
-    image_tag: v0.10.0-testnet
+    image_tag: v0.11.0-testnet
     command: dub
     extra_args: [--role, device-attestation-chain-writer]
     env:
@@ -236,10 +236,10 @@ satellites:
     depends_on: [dub, asset-hub-setup, people-setup]
   - kind: program
     name: dub-invite-pool
-    version: v0.10.0
+    version: v0.11.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
-    image_tag: v0.10.0-testnet
+    image_tag: v0.11.0-testnet
     command: dub
     extra_args: [--role, invite-tickets-pool]
     env:
