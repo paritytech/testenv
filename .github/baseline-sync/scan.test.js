@@ -43,6 +43,7 @@ const IMAGES = [
   'docker.io/parity/eth-rpc:stable2611',
   `${DUB_IMAGE}:v0.9.0-testnet`,
   `${DUB_IMAGE}:v0.10.0-testnet`,
+  `${DUB_IMAGE}:v0.12.0`,
 ];
 
 // Sources that return fixed data; a lookup without data fails the way an unreachable one does.
@@ -177,6 +178,29 @@ describe('a fork with a stack descriptor', () => {
   it('report a descriptor it cannot read without scanning anything else', async () => {
     const { findings } = await scanEnvironment(definition, fakeSources({}));
     assert.deepEqual(summarize(findings), [['live network', 'unresolved', '']]);
+  });
+});
+
+describe('the DUB of a fork', () => {
+  const definition = {
+    name: 'dub-fork',
+    type: { fork: {} },
+    relaychain: { chain: 'paseo', program: { name: 'polkadot', version: 'v1', repo_url: 'github.com/example/other' } },
+    stack: { fork_of: { url: 'https://example.org/.well-known/trinity-stack.json' } },
+    satellites: [dubSatellite('dub', 'v0.10.0'), dubSatellite('dub-invite-pool', 'v0.10.0')],
+  };
+  const descriptor = { chains: [], services: [{ kind: 'dub', urls: ['https://dub.example.org/'] }] };
+
+  it('move to the one image of v0.12.0, without the -testnet suffix', async () => {
+    const sources = fakeSources({ descriptor, dubVersions: { 'https://dub.example.org/': '0.12.0' } });
+    const [finding] = (await scanEnvironment(definition, sources)).findings;
+    assert.deepEqual([finding.outcome, finding.to], ['change', 'v0.12.0']);
+    assert.deepEqual(finding.changes, [
+      { path: ['satellites', 0, 'version'], from: 'v0.10.0', to: 'v0.12.0' },
+      { path: ['satellites', 0, 'image_tag'], from: 'v0.10.0-testnet', to: 'v0.12.0' },
+      { path: ['satellites', 1, 'version'], from: 'v0.10.0', to: 'v0.12.0' },
+      { path: ['satellites', 1, 'image_tag'], from: 'v0.10.0-testnet', to: 'v0.12.0' },
+    ]);
   });
 });
 
