@@ -232,7 +232,7 @@ describe('services', () => {
     const dub = satellite(definition, 'dub-invite-pool');
     assert.deepEqual(
       { version: dub.version, image: dub.image, image_tag: dub.image_tag },
-      { version: 'v0.10.0', image: 'docker.io/paritytech/device-uniqueness-backend', image_tag: 'v0.9.0-testnet' },
+      { version: 'v0.11.0', image: 'docker.io/paritytech/device-uniqueness-backend', image_tag: 'v0.9.0-testnet' },
     );
   });
 
@@ -259,7 +259,7 @@ describe('errors', () => {
     ['westend-stack-fork', { runtime_people: 'paritytech/polkadot-sdk@polkadot-stable2612-1' }, /has 0 assets named people-westend_runtime-v\*/],
     ['paseo-local', { runtime_relay: 'docker.io/parity/polkadot:stable2612' }, /isn't <owner>\/<repo>@<tag> or a release asset URL/],
     ['paseo-next-v2-fork', { service_storage_provider_node: 'paritytech/web3-storage@v0.5.2-provider' }, /has no storage-provider satellite/],
-    ['paseo-local', { service_device_uniqueness_backend: 'paritytech/device-uniqueness-backend-community@v0.10.0' }, /has no dub or dub-chain-writer or dub-invite-pool satellite/],
+    ['paseo-local', { service_device_uniqueness_backend: 'paritytech/device-uniqueness-backend-community@v0.11.0' }, /has no dub or dub-chain-writer or dub-invite-pool satellite/],
     ['previewnet-fork', { service_storage_provider_node: 'paritytech/web3-storage@v0.5.3-paseo' }, /isn't a provider release/],
     ['previewnet-fork', { service_storage_provider_node: 'someone/web3-storage@v0.5.3-provider' }, /runs releases of github.com\/paritytech\/web3-storage, not someone\/web3-storage/],
     ['previewnet-fork', { service_storage_provider_node: 'docker.io/library/node:22' }, /isn't <owner>\/<repo>@<tag>/],
@@ -274,7 +274,7 @@ describe('errors', () => {
 
 describe('imageTagForRelease', () => {
   it("tag a release with the suffix of the satellite's current image tag", () => {
-    assert.equal(imageTagForRelease({ version: 'v0.8.0', image_tag: 'v0.8.0-testnet' }, 'v0.10.0'), 'v0.10.0-testnet');
+    assert.equal(imageTagForRelease({ version: 'v0.8.0', image_tag: 'v0.8.0-testnet' }, 'v0.11.0'), 'v0.11.0-testnet');
     assert.equal(imageTagForRelease({ version: 'polkadot-stable2609', image_tag: 'stable2609' }, 'polkadot-stable2611'), 'stable2611');
   });
 });
