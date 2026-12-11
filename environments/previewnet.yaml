@@ -181,7 +181,6 @@ satellites:
     args:
       - PeopleLite.increase_attestation_allowance 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY 1000
       - ProofOfInk.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
-      - Game.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
       # Instance 0 over the payment asset; a coin of denomination 0 is worth 10000 units (0.01 XTRNL),
       # as in individuality's setup.
       - 'Coinage.create_sufficient_instance {"parents":1,"interior":{"type":"X3","value":[{"type":"Parachain","value":1500},{"type":"PalletInstance","value":50},{"type":"GeneralIndex","value":"50000413"}]}} 10000'
