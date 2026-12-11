@@ -284,7 +284,6 @@ satellites:
       # device-attestation-api checks DotnsGateway::AccountNames on Asset Hub at boot.
       ASSET_HUB_RPC_URL: "{{chain.asset-hub-local.rpc_ws}}"
       PEOPLE_NETWORK: paseo
-      PEOPLE_SS58_PREFIX: "42"
       ATTESTER_ACCOUNT: 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY
       # Generated once for testenv: DUB rejects its published dev pair, and a definition
       # can't derive the public key from a generated secret.
