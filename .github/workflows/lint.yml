@@ -33,4 +33,5 @@ jobs:
       # env-manager refuses a duplicate key in any environment file, and then spawns nothing;
       # yq, which the tests above read through, keeps the last value instead.
       - name: No duplicate keys in environments
-        run: pipx run --spec yamllint==1.37.1 yamllint -d '{rules: {key-duplicates: enable}}' environments/
+        run: |
+          pipx run --spec yamllint==1.37.1 yamllint -d '{rules: {key-duplicates: enable}}' environments/
