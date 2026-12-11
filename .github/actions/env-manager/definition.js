@@ -211,11 +211,22 @@ function setImageService(names) {
 }
 
 // A definition tags a satellite's image with its version, minus a leading "polkadot-", plus a
-// suffix such as DUB's "-testnet"; the image of another release contains that suffix.
+// suffix such as DUB's "-testnet"; the image of another release contains that suffix. DUB is the
+// exception: from v0.12.0 it publishes one image for every network, tagged with the release alone,
+// and the image of an earlier release is the testnet build, which every environment here runs.
 export function imageTagForRelease(satellite, tag) {
+  if (satellite.repo_url === DUB_REPO_URL) return isDubSingleImage(tag) ? tag : `${tag}-testnet`;
   const versionTag = imageTagOf(satellite.version);
   const suffix = satellite.image_tag?.startsWith(versionTag) ? satellite.image_tag.slice(versionTag.length) : '';
   return imageTagOf(tag) + suffix;
+}
+
+const DUB_REPO_URL = 'github.com/paritytech/device-uniqueness-backend-community';
+
+// Whether a DUB release v<major>.<minor>.<patch> is v0.12.0 or later.
+function isDubSingleImage(tag) {
+  const [major = 0, minor = 0] = (tag.match(/\d+/g) ?? []).map(Number);
+  return major > 0 || minor >= 12;
 }
 
 // The storage provider downloads the tarball of the release in its VERSION variable from the

@@ -225,6 +225,24 @@ describe('services', () => {
     }
   });
 
+  it('set a DUB release from v0.12.0 with its one image, unsuffixed, on paseo-next-v2-fork', async () => {
+    const definition = await override('paseo-next-v2-fork', {
+      service_device_uniqueness_backend: 'paritytech/device-uniqueness-backend-community@v0.12.0',
+    });
+    for (const name of ['dub', 'dub-chain-writer', 'dub-invite-pool']) {
+      const dub = satellite(definition, name);
+      assert.deepEqual({ version: dub.version, image_tag: dub.image_tag }, { version: 'v0.12.0', image_tag: 'v0.12.0' });
+    }
+  });
+
+  it('set a DUB release before v0.12.0 with the -testnet image on previewnet', async () => {
+    const definition = await override('previewnet', {
+      service_device_uniqueness_backend: 'paritytech/device-uniqueness-backend-community@v0.11.0',
+    });
+    const dub = satellite(definition, 'dub');
+    assert.deepEqual({ version: dub.version, image_tag: dub.image_tag }, { version: 'v0.11.0', image_tag: 'v0.11.0-testnet' });
+  });
+
   it('set a DUB image on previewnet-fork', async () => {
     const definition = await override('previewnet-fork', {
       service_device_uniqueness_backend: 'docker.io/paritytech/device-uniqueness-backend:v0.9.0-testnet',
@@ -276,5 +294,14 @@ describe('imageTagForRelease', () => {
   it("tag a release with the suffix of the satellite's current image tag", () => {
     assert.equal(imageTagForRelease({ version: 'v0.8.0', image_tag: 'v0.8.0-testnet' }, 'v0.10.0'), 'v0.10.0-testnet');
     assert.equal(imageTagForRelease({ version: 'polkadot-stable2609', image_tag: 'stable2609' }, 'polkadot-stable2611'), 'stable2611');
+  });
+
+  it('tag a DUB release from v0.12.0 with the release alone, and an earlier one with -testnet', () => {
+    const dub = (version, image_tag) => ({ version, image_tag, repo_url: 'github.com/paritytech/device-uniqueness-backend-community' });
+    assert.equal(imageTagForRelease(dub('v0.10.0', 'v0.10.0-testnet'), 'v0.12.0'), 'v0.12.0');
+    assert.equal(imageTagForRelease(dub('v0.12.0', 'v0.12.0'), 'v0.13.1'), 'v0.13.1');
+    assert.equal(imageTagForRelease(dub('v0.12.0', 'v0.12.0'), 'v0.11.0'), 'v0.11.0-testnet');
+    assert.equal(imageTagForRelease(dub('v0.10.0', 'v0.10.0-testnet'), 'v0.11.0'), 'v0.11.0-testnet');
+    assert.equal(imageTagForRelease(dub('v0.12.0', 'v0.12.0'), 'v1.0.0'), 'v1.0.0');
   });
 });
