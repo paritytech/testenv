@@ -199,6 +199,8 @@ satellites:
     env:
       DEVICE_ATTESTATION_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/identity
       INDEXER_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/username_indexer
+      # The username indexer renders accounts with it, and refuses to boot without it from v0.11.0.
+      PEOPLE_SS58_PREFIX: "42"
       INVITE_TICKETS_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/invite_tickets
       PEOPLE_RPC_URL: "{{chain.individuality-local.rpc_ws}}"
       ASSET_HUB_RPC_URL: "{{chain.asset-hub-local.rpc_ws}}"
