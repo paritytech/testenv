@@ -105,7 +105,6 @@ satellites:
     args:
       - PeopleLite.increase_attestation_allowance 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY 1000
       - ProofOfInk.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
-      - Game.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
     timeout: 600s
   - kind: program
     name: eth-rpc
@@ -201,6 +200,7 @@ satellites:
       INDEXER_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/username_indexer
       INVITE_TICKETS_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/invite_tickets
       PEOPLE_RPC_URL: "{{chain.individuality-local.rpc_ws}}"
+      PEOPLE_SS58_PREFIX: "42"
       ASSET_HUB_RPC_URL: "{{chain.asset-hub-local.rpc_ws}}"
       PEOPLE_NETWORK: paseo
       ATTESTER_ACCOUNT: 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY
