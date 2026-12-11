@@ -184,11 +184,11 @@ satellites:
     ports: { turn: 3478 }
   - kind: program
     name: dub
-    version: v0.10.0
+    version: v0.12.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
     # The testnet build is the one matching next_people_paseo_runtime v0.3.6.
-    image_tag: v0.10.0-testnet
+    image_tag: v0.12.0
     extra_args: [--role, all-in-one]
     env:
       DEVICE_ATTESTATION_DATABASE_URL: postgres://identity@{{satellite.dub-db.postgres}}/identity
@@ -216,10 +216,10 @@ satellites:
     depends_on: [dub-db, eturnal]
   - kind: program
     name: dub-chain-writer
-    version: v0.10.0
+    version: v0.12.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
-    image_tag: v0.10.0-testnet
+    image_tag: v0.12.0
     command: dub
     extra_args: [--role, device-attestation-chain-writer]
     env:
@@ -232,10 +232,10 @@ satellites:
     depends_on: [dub, asset-hub-setup, people-setup]
   - kind: program
     name: dub-invite-pool
-    version: v0.10.0
+    version: v0.12.0
     repo_url: github.com/paritytech/device-uniqueness-backend-community
     image: docker.io/paritytech/device-uniqueness-backend
-    image_tag: v0.10.0-testnet
+    image_tag: v0.12.0
     command: dub
     extra_args: [--role, invite-tickets-pool]
     env:
