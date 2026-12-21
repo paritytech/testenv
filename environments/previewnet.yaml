@@ -4,7 +4,7 @@ relaychain:
   chain: paseo-local
   program:
     name: polkadot
-    version: polkadot-stable2611
+    version: polkadot-stable2612
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/polkadot
     extra_bins: [polkadot-execute-worker, polkadot-prepare-worker]
@@ -26,7 +26,7 @@ parachains:
     extra_cores: 2
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2611
+      version: polkadot-stable2612
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based"]
@@ -73,7 +73,7 @@ parachains:
     para_id: 1502
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2611
+      version: polkadot-stable2612
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based", "--enable-statement-store"]
@@ -111,7 +111,7 @@ parachains:
     para_id: 1501
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2611
+      version: polkadot-stable2612
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based", "--ipfs-server"]
@@ -124,7 +124,7 @@ parachains:
     para_id: 1600
     program:
       name: polkadot-omni-node
-      version: polkadot-stable2611
+      version: polkadot-stable2612
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
       extra_args: ["--authoring=slot-based"]
@@ -187,10 +187,10 @@ satellites:
     timeout: 600s
   - kind: program
     name: eth-rpc
-    version: polkadot-stable2611
+    version: polkadot-stable2612
     repo_url: github.com/paritytech/polkadot-sdk
     image: docker.io/parity/eth-rpc
-    image_tag: stable2611
+    image_tag: stable2612
     extra_args:
       - --node-rpc-url
       - "{{chain.asset-hub-local.rpc_ws}}"
