@@ -21,6 +21,8 @@ parachains:
       version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
+      # Opening the forked state takes more than the 4 GiB default.
+      resources: { cpu_millicores: 1000, memory_mib: 16384 }
   - chain: people-next
     role: People
     para_id: 1502
@@ -99,7 +101,6 @@ satellites:
     args:
       - PeopleLite.increase_attestation_allowance 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY 1000
       - ProofOfInk.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
-      - Game.grant_invites 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty 1000
     timeout: 600s
   - kind: program
     name: eth-rpc

@@ -76,7 +76,7 @@ describe('binaries', () => {
   it('resolve @latest on westend-stack-fork', async () => {
     const definition = await override('westend-stack-fork', { binary_polkadot_parachain: 'paritytech/polkadot-sdk@latest' });
     assert.deepEqual(parachain(definition, 'asset-hub-westend').program, {
-      name: 'polkadot-parachain',
+      ...parachain(read('westend-stack-fork'), 'asset-hub-westend').program,
       version: 'polkadot-stable2612',
       repo_url: 'github.com/paritytech/polkadot-sdk',
       image: 'docker.io/parity/polkadot-parachain',
