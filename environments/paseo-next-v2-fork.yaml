@@ -21,6 +21,8 @@ parachains:
       version: polkadot-stable2611
       repo_url: github.com/paritytech/polkadot-sdk
       image: docker.io/parity/polkadot-omni-node
+      # Opening the forked state takes more than the 4 GiB default.
+      resources: { cpu_millicores: 1000, memory_mib: 16384 }
   - chain: people-next
     role: People
     para_id: 1502
